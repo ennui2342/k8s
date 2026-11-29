@@ -5,7 +5,7 @@ name: Dependabot auto-merge
 #
 # Merges only on weekdays 10:00-15:00 Europe/London, so the rollout stays clear
 # of the battery's protected windows (02:00-05:00, 16:00-19:00) and the
-# 05:10-05:55 maintenance window (CLAUDE.md, "Nightly schedule"). A PR outside
+# 05:10-05:55 maintenance window (SCHEDULE.md). A PR outside
 # those hours waits: Dependabot rebases it whenever main moves, which re-runs
 # this, so it merges at the next in-hours rebase or next week's run.
 #

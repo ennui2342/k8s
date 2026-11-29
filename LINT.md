@@ -475,7 +475,7 @@ Fixed directly, in the same commit as this rule. Check method: for every
 Whoever rebases a fork (usually the upgrade specialist) should grep CLAUDE.md for the old tag in the same
 commit.
 
-**Every CronJob's schedule must respect the nightly schedule (CLAUDE.md, "Nightly schedule").**
+**Every CronJob's schedule must respect the nightly schedule (SCHEDULE.md).**
 Check each `spec.schedule` against these, in Europe/London:
 - If it runs **daily or less often**, it must not start or run in the **agent maintenance
   window, 22:00–02:00** (unattended upgrades roll out there), and must not start inside the
@@ -491,18 +491,16 @@ Check each `spec.schedule` against these, in Europe/London:
 - The same rules apply to every other overnight scheduler, checked wherever the audit can reach
   it: an app's own recurring jobs (Solid Queue `config/recurring.yml` in opsimath and
   mg-reporting), node-local cron/timers, the Mac's aswarm pipelines
-  (`/Volumes/SSD/pipelines/*.yaml`, `type: cron` connections), and the rows of CLAUDE.md's nightly
-  table (a third-party app's built-in jobs, e.g. Home Assistant's backups, are recorded there).
+  (`/Volumes/SSD/pipelines/*.yaml`, `type: cron` connections), and the rows of SCHEDULE.md's batch schedule (a third-party app's built-in jobs, e.g. Home Assistant's backups, are recorded there).
   Overnight (22:00–06:00), a daily-or-rarer job may only be an app job in 02:00–05:00, agent
   maintenance in 22:00–02:00, or a node reboot. The finish rule is the same: an aswarm cron
   pipeline's start + its agents' `timeout:` must be by 05:00; a scheduler with no hard limit
   (Solid Queue) needs start + twice its usual run time by 05:00, with the usual time recorded in
-  CLAUDE.md's nightly table. And no daily job between 01:00 and 02:00 local,
+  SCHEDULE.md's batch schedule. And no daily job between 01:00 and 02:00 local,
   the hour clock changes skip (March) or repeat (October).
 - It should set `spec.timeZone: Europe/London`. A schedule left on UTC moves an hour against
   these windows every BST: check its local time in **both** GMT and BST.
-- Adding or moving a daily-or-rarer job means adding or updating its row in CLAUDE.md's
-  nightly table.
+- Adding or moving a daily-or-rarer job means adding or updating its row in SCHEDULE.md's batch schedule.
 
 Added 2026-11-26 (tm `6687a9cb`): the node reboot slots (then 04:15–05:00) sat inside the
 battery's 02:00–05:00 cheap-charge window, rebooting Predbat's and HA's nodes mid-charge, and

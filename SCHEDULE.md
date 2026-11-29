@@ -1,0 +1,156 @@
+# Schedule: maintenance windows and the batch schedule
+
+When things may run, and what does run, on and around the homelab cluster. It has two parts:
+- **The windows**: the policy, ITIL's "change schedule": when disruptive work is allowed and
+  where batch jobs go.
+- **The batch schedule**: the register of every daily-or-rarer job, whatever schedules it.
+
+Read it before scheduling anything, moving a job, or doing anything disruptive at night.
+**All times Europe/London.**
+
+It covers everything that runs on or touches the cluster:
+- CronJobs, and node-local cron and systemd timers
+- jobs that apps schedule themselves (Solid Queue `config/recurring.yml`, a third-party app's
+  built-in nightly tasks)
+- the Mac's aswarm pipelines
+- automated merges that trigger rollouts
+- agent work
+
+`LINT.md` has the checkable form of these rules; `SECURITY.md` has the update routes these
+windows govern.
+
+**Who keeps it true:**
+- The deploy and upgrade specialists update the batch schedule in the same commit as any job they
+  add, move or re-time ("Keep the records current" in their prompts).
+- The fortnightly fleet audit rebuilds the list every run from every live source (CronJobs, app
+  schedulers in `~/projects/*`, aswarm pipelines, node cron and timers) and fixes or tickets any
+  drift (its "Phase 1b").
+
+So a job missing from the batch schedule is a bug. Anyone adding or moving one updates it in the
+same commit.
+
+## The windows
+
+The night is split so that agent maintenance, app batch jobs and the battery each have their own
+space and never overlap. **Overnight, only three things run: agent maintenance (22:00–02:00),
+app jobs (02:00–05:00) and node reboots (05:10–05:55)**, plus jobs frequent enough to be
+exempt. Nothing else is scattered through the night.
+
+| Window | For | What's allowed |
+|---|---|---|
+| **22:00–02:00** agent maintenance | Unattended upgrade and health work | Anything may be rolled out, restarted or rebuilt, battery path included. No app job may be scheduled here. |
+| **02:00–05:00** app jobs (quiet) | Every overnight batch job, and the battery's cheap charge | Batch jobs only. No planned disruption to any workload or node. |
+| 05:00–05:10 | Buffer | Never schedule time |
+| **05:10–05:55** node maintenance | Health-gated node reboots | Nothing else starts |
+| **16:00–19:00** peak | The battery's peak export | No planned disruption to the battery path |
+| 06:00–22:00 daytime | Human work, `#~deploy` tasks, auto-merges | Background jobs only with a written reason |
+
+- **Agent maintenance, 22:00–02:00.** The agent-orchestrator dispatches upgrade and health
+  specialists on every 30-minute tick from 22:00 to 01:00, one task per tick. They may roll out,
+  restart and rebuild anything, battery-path work included, since the battery is idle.
+  - Work must be finished by 02:00. A specialist's deadline is the earlier of its 3-hour limit
+    and 01:55. One that can't roll a change out and verify it by then leaves it for the next
+    night.
+  - **No app may schedule a daily-or-rarer job to start or run here**, so an upgrade never lands
+    mid-job.
+  - The fortnightly fleet audit also runs here.
+- **App jobs, 02:00–05:00.** **Every overnight batch job runs here**, whatever schedules it: an
+  app's own scheduler, a third-party app's built-in nightly tasks (Home Assistant's purge and
+  backups), a CronJob, a node-local cron, or an aswarm pipeline.
+  - The battery shares the window: Predbat runs it live through HA, with no fallback on the
+    inverter. The Octopus Flux cheap charge is 02:00–05:00, and Predbat switches modes at 02:00
+    and 05:00.
+  - Both need everything left alone, so it's also quiet: **no planned disruption to any workload
+    or node**. That means no rollouts, restarts, image bumps, reboots, drains or k3s upgrades,
+    whether by an agent, an automated merge or Flux image automation.
+  - A human may override for a genuine emergency.
+- **Node maintenance, 05:10–05:55.** The health-gated reboots (`node-provisioning/`): master
+  05:10, `k8s-1` 05:20, `k8s-2` 05:30, `k8s-3` 05:40, each only if a reboot is pending.
+  - **Nothing else may start in it.**
+  - The reboots don't check for running jobs, which is why the app jobs window ends at 05:00 by
+    finish time, with 05:00–05:10 as buffer. The buffer also keeps the 05:00 Predbat switch
+    clear.
+- **Peak, 16:00–19:00.** The battery's peak-export window; Predbat switches at 16:00 and 19:00.
+  - **No planned disruption to `home-assistant` (HA, Predbat, ring-mqtt), `default/mosquitto`
+    or `default/modpoll`, or to the nodes they run on.**
+  - Other apps are unaffected.
+- **Daytime, 06:00–22:00.** For human work, `#~deploy` tasks and Dependabot auto-merges
+  (weekdays 10:00–15:00 only).
+  - **A daily background job runs in the daytime only for a written reason**, recorded in the
+    batch schedule: it depends on business hours, or it must avoid something that's busy at
+    night.
+  - Everything else goes in the app jobs window.
+
+## Rules for any scheduled job
+
+- **A window is a finish line, not a start line.** A job's whole run, from its start to its hard
+  time limit, must fit inside its window, so nothing is still running when the next window
+  begins. Enforce it with a real limit, not an estimate:
+  - `activeDeadlineSeconds` on a CronJob (it covers retries too)
+  - `timeout:` on an aswarm agent
+  - the specialists' own deadline in the agent window
+
+  Where a job has no hard limit (an app's internal scheduler, such as Solid Queue), its start
+  plus **twice** its usual run time must fit, and the usual run time goes in the batch schedule.
+  **05:00–05:10 is buffer for overruns, never schedule time.**
+- **Exempt:** jobs that run hourly or more often and are harmless to miss once. Examples: the NAS
+  monitors, health-monitor, allsky-meteors, Solid Queue's hourly cleanups, opsimath's 15-minute
+  catalogue report, FreshRSS's 30-minute feed refresh, the dictionary bot's hourly word (aswarm, 09:00–23:00). They run through every window and must
+  tolerate a restart.
+- **Use `timeZone: Europe/London`** on every daily-or-rarer CronJob (and `timezone:` on aswarm
+  cron connections). A UTC schedule drifts an hour against these windows every summer. The last
+  UTC ones moved on 2026-11-29.
+- **Clock changes are safe by construction.** UK clocks change at 01:00 UTC, so the hour that
+  vanishes in March and repeats in October is **01:00–02:00 local**, the last hour of the agent
+  window.
+  - The app jobs window, the node reboots and the battery windows always happen exactly once, at
+    the same UK times. Octopus's tariff windows are in UK time too.
+  - The agent window just loses two ticks in March and gains two in October, which is harmless.
+  - So **never schedule a daily job between 01:00 and 02:00 local**: it would be skipped one
+    night a year and run twice on another. The agent-window rule already forbids it, which is
+    the point.
+- **Merges that deploy follow the schedule too.** A Dependabot auto-merge builds and rolls out,
+  so it only merges on weekdays 10:00–15:00 UK, here and in every app repo. The workflow checks
+  the time.
+
+## The batch schedule
+
+Every daily-or-rarer job. Windows are in bold. "Limit" is the hard limit, or "~" for a usual
+run time where there's no limit.
+
+| When (UK) | Job | Defined in | Limit | Notes |
+|---|---|---|---|---|
+| every 30 min | agent-orchestrator (aswarm) | `/Volumes/SSD/pipelines/agent-orchestrator.yaml` | 4h per tick; specialists 01:55 | `#~deploy` tasks on any tick outside the app jobs window; upgrade/health only on the 22:00–01:00 ticks |
+| **22:00–02:00** | **agent maintenance window** | | | |
+| 22:00 (1st, 15th) | fleet-audit (aswarm) | `/Volumes/SSD/pipelines/fleet-audit.yaml` | 2.5h (prompt), 3h (pipeline) | Hygiene audit; fixes or tickets, including this file's drift |
+| 01:50 | Home Assistant solar-forecast snapshot | an HA automation (read by home-energy-monitor) | | **Out of place.** In the agent window and in the 01:00–02:00 clock-change hour. Move it into the app jobs window: tm `84e1abe8` |
+| **02:00–05:00** | **app jobs window (quiet): cheap charge + every overnight batch job** | | | |
+| Mon 02:00 | isfdb-refresh (CronJob) | `isfdb/refresh-cronjob.yaml` | 1h | Weekly ISFDB reload. Dumps are dated Saturday, so Monday leaves a day's margin (was Sun 08:00 until 2026-11-29) |
+| Mon 02:15 | os-eol-scanner (CronJob) | `os-eol-scanner/cronjob.yaml` | 2 min | (was Mon 07:30) |
+| 02:30 | competitor-keeper (aswarm) | `/Volumes/SSD/pipelines/competitor-keeper.yaml` | 2h | C&C briefing, emailed when done; the Monday edition also does the monthly checks (was 08:15) |
+| Mon 02:30 | syncthing-conflict-monitor (CronJob) | `syncthing/cronjob.yaml` | 5 min | (was Mon 09:00) |
+| 02:30–04:50 | opsimath nightly batch (Solid Queue) | `~/projects/opsimath/config/recurring.yml` | ~ each job | line wants 02:30, known editions 02:40, wishlist 02:50, anchored refresh 03:30, decision sweep 03:45, mobile snapshot 03:55, eBay sweep 04:00 (~15 min), digest 04:30, cover warm-up 04:40 (~9 min). opsimath's `recurring_schedule_test.rb` keeps every nightly job starting inside 02:00–05:00 |
+| 03:30 | master datastore backup (node cron) | master's root crontab, `master-backup/k3s-backup.sh` | ~1 min | |
+| 04:00 | isfdb-weekly-monitor (aswarm) | `/Volumes/SSD/pipelines/isfdb-weekly-monitor.yaml` | ~1 min | Daily, despite the name (was 06:30) |
+| 04:12 | Home Assistant recorder purge | HA built-in | | HA's default time; not checked against its config (tm `84e1abe8`) |
+| ? | Home Assistant automatic backups | HA, Settings → System → Backups | | If enabled, possibly HA's default of ~04:45 plus a random delay of up to an hour, which could run into 05:10. Set a fixed time inside the window: tm `84e1abe8` |
+| 04:30 | home-energy-monitor (CronJob) | `home-energy/cronjob.yaml` | 15 min | (was 06:15) |
+| **05:10–05:55** | **node maintenance window: reboots, if pending** | `node-provisioning/` timers | | |
+| ~06:00–07:00 | apt-daily-upgrade (node timer) | stock Ubuntu, every node | | Jittered. A kernel it installs reboots in the next night's slot |
+| Mon 07:00 | cve-scanner (CronJob) | `trivy/trivy.yaml` | none yet | **Daytime, pending:** run time with the own-scan pass (added 2026-11-29) not yet measured, and it may not fit 02:00–05:00 alongside opsimath |
+| 06:20–21:55 hourly | mg-reporting collectors (Solid Queue) | `~/projects/mg-reporting/config/recurring.yml` | | **Daytime by design:** they follow business hours |
+| 12:00 | allsky-expire (CronJob) | `allsky/expire-cronjob.yaml` | none | **Daytime by design:** the camera uploads all night, so night is when the images volume is busiest |
+| Sun 17:00 | light-cambridge-new-releases (aswarm) | `/Volumes/SSD/pipelines/light-cambridge-new-releases.yaml` | | **Daytime by design:** posts the week's new releases at The Light Cinema to Discord, timed to be read. (Doesn't touch the cluster) |
+| **16:00–19:00** | **peak: battery path protected** | | | |
+
+## History
+
+- **2026-11-26**: the node reboots moved out of the battery's 02:00–05:00 charge (they were at
+  04:15–05:00; tm `6687a9cb`).
+- **2026-11-29**:
+  - The night was split into agent, app jobs and node windows. Agent upgrades moved from two
+    slots (01:00, 06:00) to the 22:00–01:00 ticks.
+  - Windows became finish lines.
+  - Background jobs moved into the app jobs window.
+  - The last UTC schedules moved to UK time.
+  - This register moved out of CLAUDE.md into this file.

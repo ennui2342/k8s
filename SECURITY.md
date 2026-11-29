@@ -119,8 +119,7 @@ battery. Since 2026-11-29 it is the first app on this repo's Dependabot: one PR 
 
 ### When rollouts may happen
 
-The night is split so that agents, apps and the battery never collide (`CLAUDE.md`, "Nightly
-schedule", Europe/London):
+The night is split so that agents, apps and the battery never collide (SCHEDULE.md, Europe/London):
 
 | Window | What it's for | Rollouts and restarts |
 |---|---|---|

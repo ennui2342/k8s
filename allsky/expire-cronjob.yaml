@@ -3,8 +3,7 @@
 # this runs the image's /home/allsky/expire.sh (wraps upstream's
 # misc/expire_images.py; defaults images 30 days, videos 365 days, the
 # chosen retention). Midday, deliberately outside the 02:00-05:00 app jobs window: the camera
-# uploads all night, so night is when the images PV is busiest (CLAUDE.md,
-# "Nightly schedule", daytime exceptions). Needs the schema gunicorn creates on start.
+# uploads all night, so night is when the images PV is busiest (SCHEDULE.md, daytime exceptions). Needs the schema gunicorn creates on start.
 apiVersion: batch/v1
 kind: CronJob
 metadata:

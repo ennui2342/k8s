@@ -1,6 +1,6 @@
 # ISFDB publishes a new "5.5-compatible" MySQL backup every Saturday.
 # Monday 02:00 UK time gives a day's buffer after that and puts it in the app jobs
-# window (CLAUDE.md, "Nightly schedule"): activeDeadlineSeconds 3600 means it's
+# window (SCHEDULE.md): activeDeadlineSeconds 3600 means it's
 # finished, or killed, by 03:00. A failed run is safe — the
 # atomic swap in refresh.py only happens after the staging import passes
 # its row-count sanity check, so last week's data stays live on failure.

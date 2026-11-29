@@ -424,8 +424,8 @@ Alertmanager is down too the hold is only in the journal
 
 **These slots are the nightly maintenance window, 05:10–05:55 Europe/London**, done by ~05:45
 in practice. Nothing else may be scheduled to start in it, and the battery's protected windows
-(02:00–05:00, 16:00–19:00) must stay free of reboots: see CLAUDE.md's "Nightly schedule" under
-Scheduling Constraints for the full rules and the current overnight table, and `LINT.md` for the
+(02:00–05:00, 16:00–19:00) must stay free of reboots: see `SCHEDULE.md` for the full rules
+and the batch schedule, and `LINT.md` for the
 CronJob check. Moved here from 04:15–05:00 on 2026-11-26 (tm `6687a9cb`), when Predbat started
 driving the battery through the cheap-charge window.
 
@@ -1757,8 +1757,8 @@ A separate aswarm pipeline, `agent-orchestrator` (`/Volumes/SSD/pipelines/agent-
 renamed 2026-08-19 from `nightly-agents`, then again same day from `k8s-orchestrator` once it was
 clear the pipeline itself is general-purpose task routing, not k8s-specific — its only live wiring
 today just happens to be this repo — runs every 30min on the Mac now, though
-CVE/health work only dispatches on the 22:00–01:00 ticks (the agent maintenance window, CLAUDE.md
-"Nightly schedule"; until 2026-11-29 it was 01:00 and 06:00 only); see that file's
+CVE/health work only dispatches on the 22:00–01:00 ticks (the agent maintenance window, `SCHEDULE.md`;
+until 2026-11-29 it was 01:00 and 06:00 only); see that file's
 description and `agent-orchestrator-prompt.md` Step 1.5 for the per-specialist eligibility
 mechanics), works this queue one task at a time: the orchestrator prompt
 (`~/projects/agents/k8s/agent-orchestrator-prompt.md` — renamed 2026-08-19 from
