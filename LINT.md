@@ -483,11 +483,17 @@ Check each `spec.schedule` against these, in Europe/London:
   window, 02:00–05:00**, and must be expected to finish by 05:00. Jobs running hourly or more
   often and harmless to miss once are exempt.
 - If it can restart or disrupt *any* workload or node (a rollout, restart, image bump, drain), it
-  must not run in the **quiet window, 02:00–05:00**. If it can disrupt `home-assistant` (HA,
+  must not run in the **app jobs window, 02:00–05:00**. If it can disrupt `home-assistant` (HA,
   Predbat, ring-mqtt), `default/mosquitto`, `default/modpoll`, or the node they run on, it must
   not run in the **peak, 16:00–19:00** either.
-- The same rules apply to an app's own recurring jobs (Solid Queue `config/recurring.yml` in
-  opsimath and mg-reporting), checked against the app repo when the audit can reach it.
+- The same rules apply to every other overnight scheduler, checked wherever the audit can reach
+  it: an app's own recurring jobs (Solid Queue `config/recurring.yml` in opsimath and
+  mg-reporting), node-local cron/timers, the Mac's aswarm pipelines
+  (`/Volumes/SSD/pipelines/*.yaml`, `type: cron` connections), and the rows of CLAUDE.md's nightly
+  table (a third-party app's built-in jobs, e.g. Home Assistant's backups, are recorded there).
+  Overnight (22:00–06:00), a daily-or-rarer job may only be an app job in 02:00–05:00, agent
+  maintenance in 22:00–02:00, or a node reboot. And no daily job between 01:00 and 02:00 local,
+  the hour clock changes skip (March) or repeat (October).
 - It should set `spec.timeZone: Europe/London`. A schedule left on UTC moves an hour against
   these windows every BST: check its local time in **both** GMT and BST.
 - Adding or moving a daily-or-rarer job means adding or updating its row in CLAUDE.md's
@@ -496,7 +502,7 @@ Check each `spec.schedule` against these, in Europe/London:
 Added 2026-11-26 (tm `6687a9cb`): the node reboot slots (then 04:15–05:00) sat inside the
 battery's 02:00–05:00 cheap-charge window, rebooting Predbat's and HA's nodes mid-charge, and
 nothing checked new schedules against anything else running overnight. Extended 2026-11-29 to
-the agent maintenance window and the quiet window, when agent upgrades moved to 22:00–01:00 and
+the agent maintenance window and the app jobs window, when agent upgrades moved to 22:00–01:00 and
 the night was split so upgrades can't land mid-way through an app's batch.
 
 **Every `image:` line has exactly one update owner (SECURITY.md, "Who updates what").** Check

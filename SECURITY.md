@@ -119,7 +119,7 @@ schedule", Europe/London):
 | Window | What it's for | Rollouts and restarts |
 |---|---|---|
 | 22:00–02:00 agent maintenance | Unattended upgrade/health specialists (one task per 30-minute tick, 22:00–01:00) | Yes, anything; finished by 02:00. No app job may be scheduled here |
-| 02:00–05:00 quiet | Battery cheap charge **and** apps' nightly batch jobs (opsimath 02:30–04:50) | **None**, for any workload |
+| 02:00–05:00 app jobs (quiet) | Battery cheap charge **and** apps' nightly batch jobs (opsimath 02:30–04:50) | **None**, for any workload |
 | 05:10–05:55 node maintenance | Node reboots | Nothing else starts |
 | 16:00–19:00 peak | Battery peak export | None for HA, Predbat, MQTT, modpoll |
 | Daytime | Human work, `#~deploy` tasks, auto-merges | Yes (outside the peak for the battery path) |
@@ -127,7 +127,7 @@ schedule", Europe/London):
 How each automated route stays in its lane:
 
 - **Agents**: the orchestrator dispatches upgrade/health only on the 22:00–01:00 ticks; every
-  specialist checks the clock (Gate W) before a rollout and defers in the quiet window.
+  specialist checks the clock (Gate W) before a rollout and defers in the app jobs window.
 - **Dependabot auto-merges**, here and in app repos, merge only on weekdays 10:00–15:00 UK (the
   workflow checks the time). Version-update PRs are scheduled inside those hours; a security PR
   that opens outside them waits for its next rebase or the next weekly run.
@@ -150,7 +150,7 @@ keep them in step:
 
 ## The auditor: cve-scanner
 
-`monitoring/cve-scanner` (`trivy/trivy.yaml`), Mondays 07:00 UTC. Every run:
+`monitoring/cve-scanner` (`trivy/trivy.yaml`), Mondays 07:00 UK time. Every run:
 
 1. **`scan`**: `trivy kubernetes` over every workload (OS packages, language packages, Go
    binaries; HIGH and CRITICAL with a fix available).
@@ -202,7 +202,7 @@ filing or posting, for testing changes against a real scan.
   with a task for the route forward.
 - Any third-party image it runs is a plain upstream tag in a directory listed in
   `.github/dependabot.yml`, or a fork recorded in `trivy/patched-images.yaml`.
-- Its daily-or-rarer jobs run in the 02:00–05:00 quiet window (finished by 05:00) or in the
+- Its daily-or-rarer jobs run in the 02:00–05:00 app jobs window (finished by 05:00) or in the
   daytime, never 22:00–02:00 (the agent maintenance window). Jobs hourly or more often are fine
   anywhere but must tolerate a restart.
 - Its Dependabot auto-merge has the weekday 10:00–15:00 UK guard, and its version updates are

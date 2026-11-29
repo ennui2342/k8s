@@ -5,6 +5,7 @@ metadata:
   namespace: default
 spec:
   schedule: "0 9 * * 1"
+  timeZone: Europe/London
   jobTemplate:
     spec:
       ttlSecondsAfterFinished: 604800

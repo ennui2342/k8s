@@ -48,12 +48,14 @@ tolerations:
     effect: NoSchedule
 ```
 
-### Nightly schedule: agent window, quiet window, node maintenance, peak
+### Nightly schedule: agent window, app jobs window, node maintenance, peak
 **All times Europe/London.** These apply to anything that runs on or touches the cluster: CronJobs,
 node-local cron/timers, recurring jobs inside apps (opsimath's and mg-reporting's Solid Queue
 `config/recurring.yml`), the Mac's aswarm pipelines, automated merges that trigger rollouts, and
 agent work. Since 2026-11-29 the night is split so that agent maintenance, app batch jobs and the
-battery each have their own space and never overlap:
+battery each have their own space and never overlap. **Overnight, only three things run: agent
+maintenance (22:00–02:00), app jobs (02:00–05:00) and node reboots (05:10–05:55)**, plus jobs
+frequent enough to be exempt. Nothing else is scattered through the night:
 
 - **Agent maintenance window: 22:00–02:00.** Where unattended upgrade and health work happens:
   the agent-orchestrator dispatches upgrade/health specialists on every 30-minute tick from 22:00
@@ -61,13 +63,16 @@ battery each have their own space and never overlap:
   work included, since the battery is idle). Work must be finished by 02:00: a specialist that
   can't finish a rollout by then leaves it for the next night. **No app may schedule a
   daily-or-rarer job to start or run in this window**, so an upgrade never lands mid-job.
-- **Quiet window: 02:00–05:00.** Two things share it, and both need everything left alone: the
-  battery (Predbat runs it live through HA with no fallback schedule on the inverter; the Octopus
-  Flux cheap charge is 02:00–05:00 and Predbat switches modes at 02:00 and 05:00), and **apps'
-  nightly batch jobs**, which belong here (or in the daytime). **No planned disruption to any
-  workload or node**: no rollouts, restarts, image bumps, reboots, drains or k3s upgrades,
+- **App jobs window: 02:00–05:00.** **Every overnight batch job runs here**, whatever schedules
+  it: an app's own scheduler (Solid Queue `config/recurring.yml`, a third-party app's built-in
+  nightly tasks such as Home Assistant's database purge and automatic backups), a CronJob, a
+  node-local cron, or an aswarm pipeline on the Mac. Each must be finished by 05:00. The battery
+  shares the window (Predbat runs it live through HA with no fallback on the inverter; the
+  Octopus Flux cheap charge is 02:00–05:00 and Predbat switches modes at 02:00 and 05:00), and
+  both need everything left alone, so it's also quiet: **no planned disruption to any workload
+  or node**, meaning no rollouts, restarts, image bumps, reboots, drains or k3s upgrades,
   whether by an agent, an automated merge or Flux image automation. A human may override for a
-  genuine emergency.
+  genuine emergency. A job that doesn't need the night runs in the daytime instead.
 - **Node maintenance window: 05:10–05:55 daily.** The health-gated node reboots
   (`node-provisioning/`): master 05:10, `k8s-1` 05:20, `k8s-2` 05:30, `k8s-3` 05:40. **Nothing else
   may be scheduled to start in it**, and a job that starts before it must be expected to finish by
@@ -80,25 +85,37 @@ battery each have their own space and never overlap:
   report, hourly cache warms). They run through every window and must tolerate a restart.
 - **Daytime (06:00–22:00)** is for human work, `#~deploy` tasks, Dependabot auto-merges (weekdays
   10:00–15:00 only) and daytime app jobs.
+- **Clock changes are safe by construction.** The UK changes at 01:00 UTC, so the hour that
+  vanishes in March and repeats in October is **01:00–02:00 local**, the last hour of the agent
+  window. The app jobs window (02:00–05:00), the node reboots and the battery windows always
+  happen exactly once, at the same UK times (Octopus's tariff windows are UK local time too).
+  The agent window just loses two ticks in March and gains two in October, which is harmless.
+  So: **never schedule a daily job between 01:00 and 02:00 local**; it would be skipped one
+  night a year and run twice another (already ruled out, since that's the agent window). Every
+  daily-or-rarer CronJob is on Europe/London (the last UTC ones moved 2026-11-29); only the
+  every-few-minutes ones have no time zone, where it doesn't matter.
 - **Use `timeZone: Europe/London`** on any CronJob tied to these windows. A UTC schedule drifts an
   hour against them every summer (BST). `LINT.md` checks CronJobs against all of this.
 - **Keep this table current** when you add or move anything that runs overnight:
 
 | Europe/London | What |
 |---|---|
-| every 30 min | agent-orchestrator (Mac): `#~deploy` tasks on any tick outside the quiet window; upgrade/health specialists only on the 22:00–01:00 ticks |
+| every 30 min | agent-orchestrator (Mac): `#~deploy` tasks on any tick outside the app jobs window; upgrade/health specialists only on the 22:00–01:00 ticks |
 | **22:00–02:00** | **agent maintenance window** |
 | 22:00 (1st, 15th) | fleet-audit (Mac): read-only cluster hygiene audit, files tasks |
-| **02:00–05:00** | **quiet window: Flux cheap charge + app batch jobs** |
+| **02:00–05:00** | **app jobs window (quiet): Flux cheap charge + every overnight batch job** |
 | 02:30–04:50 | opsimath nightly batch, Europe/London since 2026-11-26 (tm `15f1e314`): line wants 02:30, known editions 02:40, wishlist 02:50, anchored refresh 03:30, decision sweep 03:45, mobile snapshot 03:55, eBay sweep 04:00 (~15 min), digest 04:30, cover warm-up 04:40 (~9 min). A test in opsimath keeps every nightly job starting before 05:00 UK time |
 | 03:30 | master datastore backup (node-local cron) |
+| 04:12 | Home Assistant recorder purge (HA's built-in default; not verified against its config) |
+| ? | Home Assistant automatic backups, if enabled: check the time in HA (Settings → System → Backups) is inside the app jobs window (tm `84e1abe8`) |
 | **05:10–05:55** | **node maintenance window: node reboots, if one is pending** |
 | ~06:00–07:00 | `apt-daily-upgrade` on every node (jittered; a kernel it installs reboots at the next night's slot) |
 | 06:15 | home-energy-monitor |
 | 06:20 onwards | mg-reporting collectors (06:20–21:55) |
 | 06:30 | isfdb-weekly-monitor (Mac, daily despite the name) |
-| Mon 07:00 / 07:30 UTC | cve-scanner / os-eol-scanner |
-| Sun 08:00 UTC | isfdb-refresh |
+| Mon 09:00 | syncthing-conflict-monitor |
+| Mon 07:00 / 07:30 | cve-scanner / os-eol-scanner |
+| Sun 08:00 | isfdb-refresh |
 | **16:00–19:00** | **peak: battery path protected** |
 
 ## Cluster Hygiene Checklist
@@ -137,7 +154,7 @@ in its repo and Flux image automation here, and a manual step needs a written re
 | `home-assistant` | homeassistant | `home-assistant/ha-*.yaml` | HA 2026.11 (local fork `127.0.0.1:30500/home-assistant:2026.11-patched-20261110`; HACS is now the built-in Marketplace), ClusterIP Service (not `hostNetwork` — corrected 2026-07-29, `ha-deployment.yaml` doesn't set it, only the `mdns-repeater` DaemonSet in this repo does), config on NFS; reachable at `home-assistant.k8s.ecafe.org` and, via `epigone/`, at `epigone.ecafe.org` |
 | `home-assistant` | ring-mqtt | `ring-mqtt/` | Ring doorbell → MQTT bridge, RTSP port 30002. `config.json` is a `configMapGenerator` (`ring-mqtt/config.json`, no secrets) subPath-mounted read-only over `/data/config.json` — ring-mqtt in docker runmode has no env-var override for it. `mqtt_url` points at the **in-cluster broker Service** (`mqtt://mosquitto.default.svc.cluster.local:1883`), not the `k8s.ecafe.org:31883` NodePort: the CoreDNS override resolves `k8s.ecafe.org` to Traefik's ClusterIP for pods, which doesn't serve MQTT — that silently broke the Ring→HA doorbell-notification path from 2026-08-22 to 2026-09-09. The Ring OAuth token (`ring-state.json`) stays on the PVC, not in git. |
 | `home-assistant` | predbat | `predbat/` | Predbat battery planner (springfall2008/batpred, plain upstream container `nipar44/predbat_addon:v9.10.0`, amd64+arm64). **Tag moves by this repo's Dependabot** (`.github/dependabot.yml`, since 2026-11-29): Predbat ships several releases a week, so it gets one PR a week (Tuesday 11:00 UK), only releases at least 7 days old, patch/minor auto-merging on weekdays 10:00–15:00 UK, majors waiting for a human (SECURITY.md). Not Flux image automation, which can't pace or soak. Config of record is `predbat/apps.yaml` in `github.com/ennui2342/home-energy` (`~/projects/home-energy/`); `predbat/apps.yaml` here is a copy (`configMapGenerator`, subPath-mounted read-only at `/config/apps.yaml`). Talks to the FoxESS inverter only through HA's API (`http://homeassistant-service.home-assistant.svc:8123`, its own HA long-lived token `predbat`). **In Control of the inverter since 2026-11-25 19:01** (`select.predbat_mode` = 'Control charge & discharge'; deployed in Monitor mode earlier that day, tm `9c862742`, cutover a manual, watched step with Mark per home-energy `predbat/CUTOVER.md`). Never change `select.predbat_mode` or any `switch.predbat_*` from an automated session. A Deployment restart is safe (it resumes in the same mode within a minute), but avoid restarting in the 02:00-05:00 / 16:00-19:00 UK charge and peak-export windows. `apps.yaml` uses explicit Octoplus event entity ids, not regexes (a regex that can't match at startup is disabled until restart, batpred #6299). `Recreate`, 1 replica (never two Predbats). Working dir `/config` on a static Retain PV `/mnt/md0/k8s/predbat-config` (2Gi; the entrypoint copies its Python files in on first start). Web UI at `predbat.k8s.ecafe.org` (internal only, **HTTPS-only** on websecure with Traefik's default self-signed cert; plain HTTP on `web` only 302-redirects to https://, tm `3d46c670`) has a login since 2026-11-25 for its settings pages (`web_username: admin`, `web_password` in `predbat-secrets`; HTTP Basic auth, hence the redirect) and can change settings: never put it on `public`/`publictls`. Requests 512Mi, limit 2Gi |
-| `isfdb` | isfdb-mirror | `isfdb/` | Self-hosted mirror of the Internet Speculative Fiction Database (ISFDB) — MariaDB StatefulSet (NFS PVC) seeded from ISFDB's weekly "5.5-compatible" MySQL backup, fronted by a small adapter service (`isfdb-adapter`, custom image `127.0.0.1:30500/isfdb-mirror:<tag>`, served from the local registry) exposing ISBN/title/series/author lookups as JSON at `isfdb-adapter.k8s.ecafe.org` (internal DNS only). A weekly CronJob (`isfdb-refresh`, Sunday 08:00 UTC) lists ISFDB's public shared Backups Google Drive folder for the newest 5.5-compatible dump (no login; replaced the old ISFDB wiki scrape after the wiki started blocking `cloudscraper`, isfdb-adapter `307538f`), downloads it (`gdown`), and atomically swaps it into the live DB only after a row-count sanity check — a failed refresh leaves last week's data live. As of 2026-08-19, the refresh job also posts run-start/complete/failure notifications to Discord (an incoming webhook to `#homelab` since 2026-11-25, previously opsimath's bot) — see the `isfdb-secret.yaml` entry below — giving visibility into *when* a run starts (before the ~20+ minute DB-load window), not just eventual success/failure. Originally built to back a self-hosted ISFDB metadata provider for `librarium/` (permanently removed from this cluster 2026-08-22 — see git history); still actively consumed by `opsimath/` (see that entry — reaches it via `isfdb-adapter.isfdb.svc.cluster.local:8080`), since ISFDB has no public API and Open Library/Google Books/Hardcover are too sparse for older or small-press SFF editions. **The adapter's source lives at `~/projects/isfdb-adapter/`** (public repo `ennui2342/isfdb-adapter`, its own reference implementation) — not in this repo. See `RUNBOOK.md`'s "ISFDB mirror" section for the clone/build/import rebuild steps. |
+| `isfdb` | isfdb-mirror | `isfdb/` | Self-hosted mirror of the Internet Speculative Fiction Database (ISFDB) — MariaDB StatefulSet (NFS PVC) seeded from ISFDB's weekly "5.5-compatible" MySQL backup, fronted by a small adapter service (`isfdb-adapter`, custom image `127.0.0.1:30500/isfdb-mirror:<tag>`, served from the local registry) exposing ISBN/title/series/author lookups as JSON at `isfdb-adapter.k8s.ecafe.org` (internal DNS only). A weekly CronJob (`isfdb-refresh`, Sunday 08:00 UK time) lists ISFDB's public shared Backups Google Drive folder for the newest 5.5-compatible dump (no login; replaced the old ISFDB wiki scrape after the wiki started blocking `cloudscraper`, isfdb-adapter `307538f`), downloads it (`gdown`), and atomically swaps it into the live DB only after a row-count sanity check — a failed refresh leaves last week's data live. As of 2026-08-19, the refresh job also posts run-start/complete/failure notifications to Discord (an incoming webhook to `#homelab` since 2026-11-25, previously opsimath's bot) — see the `isfdb-secret.yaml` entry below — giving visibility into *when* a run starts (before the ~20+ minute DB-load window), not just eventual success/failure. Originally built to back a self-hosted ISFDB metadata provider for `librarium/` (permanently removed from this cluster 2026-08-22 — see git history); still actively consumed by `opsimath/` (see that entry — reaches it via `isfdb-adapter.isfdb.svc.cluster.local:8080`), since ISFDB has no public API and Open Library/Google Books/Hardcover are too sparse for older or small-press SFF editions. **The adapter's source lives at `~/projects/isfdb-adapter/`** (public repo `ennui2342/isfdb-adapter`, its own reference implementation) — not in this repo. See `RUNBOOK.md`'s "ISFDB mirror" section for the clone/build/import rebuild steps. |
 | `linkding` | linkding | `linkding/` | Self-hosted bookmark manager ("pinboard" — see the `pinboard` Claude Code skill), at `pinboard.k8s.ecafe.org` plus a Tailscale ingress for PWA installability. A CronJob (`linkding-task-sync`) polls linkding for bookmarks tagged `-task`, creates a corresponding `tm` task (`<cli.linkding-task-sync` provenance) for each, then strips the tag so the bookmark isn't re-processed — task lifecycle then belongs entirely to `tm`, no separate dedupe/auto-close bookkeeping in the sync job itself. |
 | `mg-reporting` | mg-reporting | `mg-reporting/` | Competitor Watch for Chance & Counters (tm `ab70cca6`): a **worker-only** Rails 8.1 + Solid Queue app — no web server, no Service for the app, no Ingress — plus a dedicated Postgres 18 StatefulSet (`mg-reporting-db`, same shape and patched image as opsimath's, static Retain PV at `/mnt/md0/k8s/mg-reporting-db`). The worker's container sets `args: ["bin/jobs"]`, **not** `command:` — the image's `docker-entrypoint` runs `db:prepare` before `bin/jobs`, and `command:` would replace that ENTRYPOINT and skip it. **PRIVATE repo and PRIVATE image** (commercially sensitive, unlike Mark's other projects): `ghcr.io/ennui2342/mg-reporting` is pulled with a `ghcr-pull` imagePullSecret in-namespace, and Flux's `ImageRepository` authenticates with `flux-system/mg-reporting-ghcr` (both a read:packages-only PAT). CI-built, Flux image automation (`flux-system/mg-reporting-image-automation.yaml`, its own `ImageUpdateAutomation` scoped to `./mg-reporting`). The worker was first committed with `replicas: 0` so the production DB could be loaded from dev before the first scheduled collector run (06:20 Europe/London daily) — done 2026-11-11 (tm `05600a16`: `pg_dump` of dev's `app_development` only, restored as `app_production`, `ar_internal_metadata.environment` set to `production`), now `replicas: 1`. Keep it at exactly 1 (single Solid Queue supervisor, `Recreate` strategy). **App source lives at `~/projects/mg-reporting/`** (private repo `ennui2342/mg-reporting`). |
 | `monitoring` | cve-scanner | `trivy/` | Weekly Trivy scan → dedupes/files/auto-closes `tm` tasks; see CVE Patch Management below |
@@ -439,7 +456,7 @@ automation, this repo's Dependabot, the reconcile scanner), deploy routes and th
 the scanner files, and what isn't covered (off-cluster devices). Read it before changing how
 anything is updated or deployed. What follows is the mechanics.
 
-Weekly Trivy scan (`monitoring/cve-scanner` CronJob, Monday 07:00, `trivy/trivy.yaml`) files one
+Weekly Trivy scan (`monitoring/cve-scanner` CronJob, Monday 07:00 UK time, `trivy/trivy.yaml`) files one
 `tm` task per vulnerable image (OS and library CVEs; our own and forked images are scanned in a
 second `own-scan` pass, since `trivy kubernetes` can't reach the local registry or our arm64-only
 images, and an image no pass can read files a `CVE scanner could not scan` task) (`+cli.claude-code.k8s <cli.cve-scanner`), deduping on creation and

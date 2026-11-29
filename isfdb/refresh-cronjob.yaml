@@ -9,6 +9,7 @@ metadata:
   namespace: isfdb
 spec:
   schedule: "0 8 * * 0"
+  timeZone: Europe/London
   concurrencyPolicy: Forbid
   successfulJobsHistoryLimit: 3
   failedJobsHistoryLimit: 3

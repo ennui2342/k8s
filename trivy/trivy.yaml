@@ -909,6 +909,7 @@ metadata:
   namespace: monitoring
 spec:
   schedule: "0 7 * * 1"
+  timeZone: Europe/London
   concurrencyPolicy: Forbid
   jobTemplate:
     spec:

@@ -256,6 +256,7 @@ metadata:
   namespace: monitoring
 spec:
   schedule: "30 7 * * 1"
+  timeZone: Europe/London
   concurrencyPolicy: Forbid
   jobTemplate:
     spec:
