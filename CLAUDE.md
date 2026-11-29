@@ -309,6 +309,13 @@ channel, while a bot token can act anywhere the bot can.
 Not homelab ops, so deliberately elsewhere: opsimath's own app notifications (`#opsimath`, the
 `DISCORD_WEBHOOK` in `opsimath-secrets`), home-energy (`#home`), mg-reporting (`#mg-reports`).
 
+**CI build notifications are app messages, not ops:** each app repo's GitHub `DISCORD_WEBHOOK`
+secret is the app's own webhook (its `.env` `DISCORD_WEBHOOK`: allsky → `#allsky`, home-energy →
+`#home`, opsimath → `#opsimath`, birdbox → `#birdbox`), so "✅ <app> deployed" lands in the app's
+channel. Only Flux's apply/failure events (the relay) go to `#homelab`. So a deploy shows up twice,
+by design: the build in the app's channel, the apply in `#homelab`. (birdbox was first wired to
+`#homelab` by mistake, 2026-11-29; corrected the same day.)
+
 Flux alerts on deployment events via Discord webhook. Manifests: `flux-system/discord-alert.yaml`.
 The Provider is `type: generic`, pointing at `flux-system/discord-relay/` (`flux-discord-relay`,
 a stdlib-Python Deployment on `k8s-toolbox`, script in a `configMapGenerator` ConfigMap), not Flux's
