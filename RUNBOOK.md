@@ -1067,6 +1067,32 @@ first scheduled collector run (06:20 Europe/London daily), or it baselines an em
 task scales the Deployment to 1 in git. On a cluster rebuild where the NAS data survived, the
 worker can go straight to 1.
 
+### birdbox (nest box watcher)
+
+Always-on watcher for the Green Feathers nest box camera (source `github.com/ennui2342/birdbox`,
+`watcher/`; design in that repo's `DESIGN.md`). Same CI + Flux image automation pattern as
+home-energy (`flux-system/birdbox-image-automation.yaml`, public image
+`ghcr.io/ennui2342/birdbox-watcher:1.YYYYMMDD.RUN`, arm64).
+
+- **Depends on Frigate on the Mac Studio**, not the camera: it reads `birdbox_sub` (360p) and
+  `birdbox` (1080p + audio) from Frigate's go2rtc at `rtsp://192.168.0.100:8554/...` (pods can't
+  resolve `mac-studio.local`). If the Mac or Frigate is down, the watcher exits after 60 s of no
+  data and crash-loops: that's the intended alert, not a bug.
+- **Writes:** InfluxDB database `birdbox` (created by the watcher on start, `WITH DURATION INF`:
+  measurements `activity`, `audio`, tag `mount`); Postgres `birdbox-db` (tables `episodes`,
+  `stills`, `labels`, created on start); files on the `birdbox-data` PV under `mount-N/`; MQTT
+  `birdbox/#` with HA discovery (`homeassistant/.../birdbox/...`).
+- **Keep forever.** The data PV is the training set for a future box-specific model. Don't prune
+  it for space without a decision; see DESIGN.md's retention table.
+- **Mount version.** On any rehang or camera rotation: bump `BIRDBOX_MOUNT` in
+  `birdbox/watcher-deployment.yaml`, redraw `birdbox/regions.json` (and Frigate's `birdbox` zones)
+  from pinned day + IR frames.
+- `birdbox/birdbox-secret.yaml`: `APP_DATABASE_PASSWORD` only (generate with `openssl rand -hex
+  24`; it only has to match the bundled Postgres).
+
+**Static PV dirs:** `/mnt/md0/k8s/birdbox-db` and `/mnt/md0/k8s/birdbox-data`, created by hand
+(mode 777) before first apply, same as mg-reporting. On a rebuild they already exist.
+
 ### indi-allsky (all-sky camera)
 
 `allsky/` is the web/SyncAPI side of indi-allsky, which the garden camera Pi uploads to. The

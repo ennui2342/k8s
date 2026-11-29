@@ -1,0 +1,107 @@
+# The birdbox watcher (source: github.com/ennui2342/birdbox, watcher/): reads the
+# nest box camera's streams from FRIGATE's go2rtc restream on the Mac Studio
+# (192.168.0.100:8554, pods can't resolve mac-studio.local), not the camera
+# directly - Frigate is the camera hub. So it depends on the Mac being up: if a
+# stream stalls for 60 s it exits non-zero (crash-loop -> the usual alert + tm
+# task), and HA's birdbox entities go unavailable via the MQTT last-will.
+# Exactly 1 replica (Recreate): two watchers would double-count visits.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: birdbox-watcher
+  namespace: birdbox
+spec:
+  replicas: 1
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      app: birdbox-watcher
+  template:
+    metadata:
+      labels:
+        app: birdbox-watcher
+    spec:
+      affinity:
+        nodeAffinity:
+          preferredDuringSchedulingIgnoredDuringExecution:
+            - weight: 100
+              preference:
+                matchExpressions:
+                  - key: node-role.kubernetes.io/control-plane
+                    operator: DoesNotExist
+            # Keep it off k8s-2: Syncthing alone runs it at ~42% CPU mean / 54% p95
+            # with NFS iowait (Prometheus, 7 days to 2026-11-29). The watcher is an
+            # estimated 0.4-1 core of continuous video decode on a Pi 4.
+            - weight: 50
+              preference:
+                matchExpressions:
+                  - key: kubernetes.io/hostname
+                    operator: NotIn
+                    values: ["k8s-2"]
+      securityContext:
+        runAsUser: 10001
+        runAsGroup: 10001
+        runAsNonRoot: true
+      containers:
+        - name: watcher
+          image: ghcr.io/ennui2342/birdbox-watcher:1.20261129.1 # {"$imagepolicy": "flux-system:birdbox-watcher"}
+          env:
+            - name: BIRDBOX_SUB
+              value: rtsp://192.168.0.100:8554/birdbox_sub
+            - name: BIRDBOX_MAIN
+              value: rtsp://192.168.0.100:8554/birdbox
+            - name: BIRDBOX_REGIONS
+              value: /config/regions.json
+            # Camera position version: bump on every rehang/rotation, and redraw
+            # regions.json (and Frigate's zones) from pinned day + IR frames.
+            - name: BIRDBOX_MOUNT
+              value: "1"
+            - name: BIRDBOX_DATA
+              value: /data
+            - name: INFLUX_URL
+              value: http://influxdb.monitoring.svc.cluster.local:8086
+            - name: PG_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: birdbox-secrets
+                  key: APP_DATABASE_PASSWORD
+            - name: PG_DSN
+              value: postgresql://app:$(PG_PASSWORD)@birdbox-db:5432/birdbox
+            # In-cluster broker Service, never the k8s.ecafe.org NodePort (that
+            # resolves to Traefik inside the cluster - see ring-mqtt's note).
+            - name: MQTT_HOST
+              value: mosquitto.default.svc.cluster.local
+            - name: TZ
+              value: Europe/London
+          volumeMounts:
+            - name: data
+              mountPath: /data
+            - name: config
+              mountPath: /config
+              readOnly: true
+          livenessProbe:
+            # The main loop touches /tmp/heartbeat every pass (at least once a
+            # second); a stalled stream already exits on its own.
+            exec:
+              command: ["sh", "-c", "test $(( $(date +%s) - $(stat -c %Y /tmp/heartbeat) )) -lt 120"]
+            initialDelaySeconds: 60
+            periodSeconds: 30
+            timeoutSeconds: 10
+            failureThreshold: 3
+          resources:
+            # 500m: modelled 0.4-0.6 cores on a Pi 4 (the 360p stream is 25 fps and
+            # every frame must be decoded). Re-measure after deploy; if it's above
+            # ~0.7, have go2rtc on the Mac serve a ready-made 5 fps stream instead.
+            requests:
+              cpu: 500m
+              memory: 512Mi
+            limits:
+              memory: 1Gi
+      volumes:
+        - name: data
+          persistentVolumeClaim:
+            claimName: birdbox-data
+        - name: config
+          configMap:
+            name: birdbox-regions

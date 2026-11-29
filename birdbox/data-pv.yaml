@@ -1,0 +1,37 @@
+# The season archive: 1080p stills (visit + every 5 min), a 360p frame a minute,
+# continuous Opus audio, all under mount-N/ (camera position version). Kept
+# forever by design (training data for a box-specific model later), so a static
+# Retain PV. ~50-80 GB/season (birdbox DESIGN.md); 100Gi is a budget for
+# pvc-usage-monitor, not a quota. RWX: the renderer/page will read it too.
+#
+# NAS dir /mnt/md0/k8s/birdbox-data created by hand (mode 777) before first apply.
+apiVersion: v1
+kind: PersistentVolume
+metadata:
+  name: birdbox-data-pv
+spec:
+  accessModes: ["ReadWriteMany"]
+  capacity:
+    storage: 100Gi
+  claimRef:
+    name: birdbox-data
+    namespace: birdbox
+  persistentVolumeReclaimPolicy: Retain
+  storageClassName: nfs-client
+  volumeMode: Filesystem
+  nfs:
+    path: /mnt/md0/k8s/birdbox-data
+    server: 192.168.0.76
+---
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: birdbox-data
+  namespace: birdbox
+spec:
+  volumeName: birdbox-data-pv
+  accessModes: ["ReadWriteMany"]
+  storageClassName: nfs-client
+  resources:
+    requests:
+      storage: 100Gi

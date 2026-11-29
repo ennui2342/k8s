@@ -1,0 +1,16 @@
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+resources:
+  - namespace.yaml
+  - birdbox-secret.yaml
+  - postgres-pv.yaml
+  - postgres.yaml
+  - data-pv.yaml
+  - watcher-deployment.yaml
+configMapGenerator:
+  # Region polygons (0-1 coordinates) for the watcher: entrance hole and floor;
+  # walls = the rest. Mount 1 = drawn indoors 2026-11-28 from a test frame.
+  - name: birdbox-regions
+    namespace: birdbox
+    files:
+      - regions.json

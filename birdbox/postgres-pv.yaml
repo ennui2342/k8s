@@ -1,0 +1,38 @@
+# Static Retain PV for the watcher's Postgres 18 datadir - same pattern as
+# mg-reporting/postgres-pv.yaml (LINT.md storage-durability rule): a datastore
+# PVC must not sit on the nfs-client StorageClass's dynamic Delete policy.
+# Pre-created with the StatefulSet volumeClaimTemplate's generated name
+# (data-birdbox-db-0) so the StatefulSet adopts it.
+#
+# NAS dir /mnt/md0/k8s/birdbox-db created by hand (mode 777) before first
+# apply - see RUNBOOK's "birdbox" section.
+apiVersion: v1
+kind: PersistentVolume
+metadata:
+  name: birdbox-db-pv
+spec:
+  accessModes: ["ReadWriteOnce"]
+  capacity:
+    storage: 5Gi
+  claimRef:
+    name: data-birdbox-db-0
+    namespace: birdbox
+  persistentVolumeReclaimPolicy: Retain
+  storageClassName: nfs-client
+  volumeMode: Filesystem
+  nfs:
+    path: /mnt/md0/k8s/birdbox-db
+    server: 192.168.0.76
+---
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: data-birdbox-db-0
+  namespace: birdbox
+spec:
+  volumeName: birdbox-db-pv
+  accessModes: ["ReadWriteOnce"]
+  storageClassName: nfs-client
+  resources:
+    requests:
+      storage: 5Gi

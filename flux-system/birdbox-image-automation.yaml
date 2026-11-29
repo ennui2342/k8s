@@ -1,0 +1,53 @@
+---
+# Watch ghcr.io/ennui2342/birdbox-watcher for new 1.YYYYMMDD.RUN tags (nest box watcher Deployment, ./birdbox).
+# Public package (code only, no secrets or personal data) - no pull credential needed.
+apiVersion: image.toolkit.fluxcd.io/v1
+kind: ImageRepository
+metadata:
+  name: birdbox-watcher
+  namespace: flux-system
+spec:
+  image: ghcr.io/ennui2342/birdbox-watcher
+  interval: 5m
+---
+apiVersion: image.toolkit.fluxcd.io/v1
+kind: ImagePolicy
+metadata:
+  name: birdbox-watcher
+  namespace: flux-system
+spec:
+  imageRepositoryRef:
+    name: birdbox-watcher
+  policy:
+    semver:
+      range: ">=1.0.0"
+---
+apiVersion: image.toolkit.fluxcd.io/v1
+kind: ImageUpdateAutomation
+metadata:
+  name: birdbox-watcher
+  namespace: flux-system
+spec:
+  interval: 5m
+  sourceRef:
+    kind: GitRepository
+    name: flux-system
+  git:
+    checkout:
+      ref:
+        branch: main
+    commit:
+      author:
+        email: fluxcdbot@users.noreply.github.com
+        name: Flux
+      messageTemplate: |
+        chore: update birdbox image tag(s)
+
+        {{range .Changed.Changes -}}
+        - {{.OldValue}} -> {{.NewValue}}
+        {{end -}}
+    push:
+      branch: main
+  update:
+    path: ./birdbox
+    strategy: Setters
