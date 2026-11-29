@@ -977,10 +977,25 @@ run is harmless — the atomic swap in `refresh.py` only happens after the stagi
 row-count sanity check, so it just leaves the mirror empty (fresh cluster) or last week's data
 (routine refresh) rather than serving partial data.
 
-The refresh job's login to the ISFDB wiki occasionally gets a transient `403` on the very first
-attempt of a session (observed during initial testing; unclear whether it's Cloudflare-side or
-something about connection reuse) but succeeds on retry — `backoffLimit: 2` on the CronJob handles
-this automatically, no action needed unless it fails 3 times in a row.
+**Where the dumps come from, and when a failure needs action.** `refresh.py` reads ISFDB's public
+shared Backups folder on Google Drive,
+<https://drive.google.com/drive/folders/1Rwb0APUw2HwHo5uLqCRe52hDlyVkKeHv> (files
+`backup-MySQL-55-YYYY-MM-DD.zip`; sort by name to see the newest). It replaced the old ISFDB wiki
+scrape once the wiki started blocking bots. Two things to know, from Mark (2026-11-29):
+
+- **Gaps are normal.** ISFDB posts roughly weekly, but the folder's history has gaps of a week or
+  two. `refresh.py` fails on purpose when the newest dump is over `MAX_BACKUP_AGE_DAYS` (14) old,
+  which raises `KubeJobFailed` and a health-monitor task. A first or second missed week is
+  "keep an eye on it", not a fault: last week's data stays live, and the next Sunday run picks up
+  a new dump by itself.
+- **The folder can move without notice.** ISFDB's admin warned that they occasionally have to move
+  to a new Drive folder, and there's no way to be told when they do. If the failures run past a
+  couple of weeks, open the folder above: if it has stopped updating (or vanished), ask the ISFDB
+  admin for the current link and update `BACKUPS_FOLDER_ID` in `~/projects/isfdb-adapter/refresh.py`
+  (then rebuild the image). `refresh.py` can't tell a moved folder from a quiet one, since the old
+  folder still lists fine.
+
+Seen 2026-11-29: newest dump 2026-11-14, nothing for 11-21 or 11-28 (tm `e732cbf1`).
 
 ### opsimath
 
