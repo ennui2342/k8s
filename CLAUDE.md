@@ -48,41 +48,58 @@ tolerations:
     effect: NoSchedule
 ```
 
-### Nightly schedule: one maintenance window, two protected windows
+### Nightly schedule: agent window, quiet window, node maintenance, peak
 **All times Europe/London.** These apply to anything that runs on or touches the cluster: CronJobs,
 node-local cron/timers, recurring jobs inside apps (opsimath's and mg-reporting's Solid Queue
-`config/recurring.yml`), the Mac's aswarm pipelines, and agent work.
+`config/recurring.yml`), the Mac's aswarm pipelines, automated merges that trigger rollouts, and
+agent work. Since 2026-11-29 the night is split so that agent maintenance, app batch jobs and the
+battery each have their own space and never overlap:
 
-- **Maintenance window: 05:10–05:55 daily.** Reserved for disruptive maintenance, today the
-  health-gated node reboots (`node-provisioning/`): master 05:10, `k8s-1` 05:20, `k8s-2` 05:30,
-  `k8s-3` 05:40. **Nothing else may be scheduled to start in it**, and a job that starts before
-  it must be expected to finish by 05:10. Only jobs that run hourly or more often and are harmless
-  to miss once are exempt (the NAS monitors, health-monitor, allsky-meteors, hourly cache warms).
-- **Protected windows: 02:00–05:00 and 16:00–19:00.** Predbat (and HA, which it drives the
-  inverter through) runs the home battery live, with no fallback schedule on the inverter: the
-  Octopus Flux cheap charge is 02:00–05:00, the peak 16:00–19:00, and Predbat switches modes at
-  02:00, 05:00, 16:00 and 19:00. **No planned disruption to `home-assistant` (HA, Predbat,
-  ring-mqtt), `default/mosquitto` or `default/modpoll`, or to the nodes they run on**, in those
-  windows: no reboots, drains, k3s upgrades, rollouts or restarts. Unattended agents defer such
-  work to outside the windows; a human may override for a genuine emergency.
+- **Agent maintenance window: 22:00–02:00.** Where unattended upgrade and health work happens:
+  the agent-orchestrator dispatches upgrade/health specialists on every 30-minute tick from 22:00
+  to 01:00 (one task per tick), and they may roll out, restart and rebuild anything (battery-path
+  work included, since the battery is idle). Work must be finished by 02:00: a specialist that
+  can't finish a rollout by then leaves it for the next night. **No app may schedule a
+  daily-or-rarer job to start or run in this window**, so an upgrade never lands mid-job.
+- **Quiet window: 02:00–05:00.** Two things share it, and both need everything left alone: the
+  battery (Predbat runs it live through HA with no fallback schedule on the inverter; the Octopus
+  Flux cheap charge is 02:00–05:00 and Predbat switches modes at 02:00 and 05:00), and **apps'
+  nightly batch jobs**, which belong here (or in the daytime). **No planned disruption to any
+  workload or node**: no rollouts, restarts, image bumps, reboots, drains or k3s upgrades,
+  whether by an agent, an automated merge or Flux image automation. A human may override for a
+  genuine emergency.
+- **Node maintenance window: 05:10–05:55 daily.** The health-gated node reboots
+  (`node-provisioning/`): master 05:10, `k8s-1` 05:20, `k8s-2` 05:30, `k8s-3` 05:40. **Nothing else
+  may be scheduled to start in it**, and a job that starts before it must be expected to finish by
+  05:10 (so an app's batch must be done by 05:00, which also keeps the 05:00 Predbat switch clear).
+- **Peak: 16:00–19:00.** The battery's peak-export window (Predbat switches at 16:00 and 19:00).
+  **No planned disruption to `home-assistant` (HA, Predbat, ring-mqtt), `default/mosquitto` or
+  `default/modpoll`, or to the nodes they run on.** Other apps are unaffected.
+- **Exempt:** jobs that run hourly or more often and are harmless to miss once (the NAS monitors,
+  health-monitor, allsky-meteors, Solid Queue's hourly cleanups, opsimath's 15-minute catalogue
+  report, hourly cache warms). They run through every window and must tolerate a restart.
+- **Daytime (06:00–22:00)** is for human work, `#~deploy` tasks, Dependabot auto-merges (weekdays
+  10:00–15:00 only) and daytime app jobs.
 - **Use `timeZone: Europe/London`** on any CronJob tied to these windows. A UTC schedule drifts an
   hour against them every summer (BST). `LINT.md` checks CronJobs against all of this.
 - **Keep this table current** when you add or move anything that runs overnight:
 
 | Europe/London | What |
 |---|---|
-| every 30 min | agent-orchestrator (Mac); deploy every tick, upgrade/health specialists dispatch only at **01:00** and **06:00** (each up to 3h, so they must respect the protected windows themselves) |
-| **02:00–05:00** | **protected: Flux cheap charge** |
+| every 30 min | agent-orchestrator (Mac): `#~deploy` tasks on any tick outside the quiet window; upgrade/health specialists only on the 22:00–01:00 ticks |
+| **22:00–02:00** | **agent maintenance window** |
+| 22:00 (1st, 15th) | fleet-audit (Mac): read-only cluster hygiene audit, files tasks |
+| **02:00–05:00** | **quiet window: Flux cheap charge + app batch jobs** |
 | 02:30–04:50 | opsimath nightly batch, Europe/London since 2026-11-26 (tm `15f1e314`): line wants 02:30, known editions 02:40, wishlist 02:50, anchored refresh 03:30, decision sweep 03:45, mobile snapshot 03:55, eBay sweep 04:00 (~15 min), digest 04:30, cover warm-up 04:40 (~9 min). A test in opsimath keeps every nightly job starting before 05:00 UK time |
 | 03:30 | master datastore backup (node-local cron) |
-| **05:10–05:55** | **maintenance window: node reboots, if one is pending** |
+| **05:10–05:55** | **node maintenance window: node reboots, if one is pending** |
 | ~06:00–07:00 | `apt-daily-upgrade` on every node (jittered; a kernel it installs reboots at the next night's slot) |
 | 06:15 | home-energy-monitor |
 | 06:20 onwards | mg-reporting collectors (06:20–21:55) |
 | 06:30 | isfdb-weekly-monitor (Mac, daily despite the name) |
 | Mon 07:00 / 07:30 UTC | cve-scanner / os-eol-scanner |
 | Sun 08:00 UTC | isfdb-refresh |
-| **16:00–19:00** | **protected: peak** |
+| **16:00–19:00** | **peak: battery path protected** |
 
 ## Cluster Hygiene Checklist
 
@@ -434,8 +451,8 @@ CVE set changes) — they used to be re-filed every Monday and closed as duplica
 nightly orchestrator slots (2026-09-21/28). A Mac-side aswarm pipeline
 (`/Volumes/SSD/pipelines/agent-orchestrator.yaml`, renamed 2026-08-19 from `nightly-agents`, then
 `k8s-orchestrator` — general-purpose task routing, not k8s-specific, though its only live wiring
-today is this repo — runs every 30min, though CVE/health work still only dispatches during the
-1am/6am window) works the
+today is this repo — runs every 30min, though CVE/health work only dispatches on the 22:00–01:00 ticks of the agent
+maintenance window, see "Nightly schedule") works the
 queue: an orchestrator selects the highest-priority eligible task and routes it by tag to an
 upgrade, health, or deploy specialist subagent. The upgrade specialist's prompt lives at
 `~/projects/agents/k8s/upgrade-prompt.md` (its own separate git repo, private `ennui2342/agents` — not part

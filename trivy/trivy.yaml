@@ -253,8 +253,10 @@ data:
     # this long to arrive and still isn't running.
     LIB_GRACE_DAYS = 14
     # First runs after a coverage change can find a lot at once; file the
-    # worst this many per run and leave the rest for next week.
-    MAX_NEW_TASKS = 10
+    # worst this many per run and leave the rest for next week. Sized to the
+    # orchestrator's upgrade capacity (7 ticks a night, 22:00-01:00, ~49 a
+    # week, shared with health and reconcile work).
+    MAX_NEW_TASKS = 25
 
     STATUS_TOKEN_RE = re.compile(r'\s*§\S+')
 

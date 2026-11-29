@@ -1741,8 +1741,9 @@ images already tracked in `trivy/patched-images.yaml` (see below).
 A separate aswarm pipeline, `agent-orchestrator` (`/Volumes/SSD/pipelines/agent-orchestrator.yaml`,
 renamed 2026-08-19 from `nightly-agents`, then again same day from `k8s-orchestrator` once it was
 clear the pipeline itself is general-purpose task routing, not k8s-specific — its only live wiring
-today just happens to be this repo — runs every 30min on the Mac now, not just 1am/6am, though
-CVE/health work still only actually dispatches during the 1am/6am window; see that file's
+today just happens to be this repo — runs every 30min on the Mac now, though
+CVE/health work only dispatches on the 22:00–01:00 ticks (the agent maintenance window, CLAUDE.md
+"Nightly schedule"; until 2026-11-29 it was 01:00 and 06:00 only); see that file's
 description and `agent-orchestrator-prompt.md` Step 1.5 for the per-specialist eligibility
 mechanics), works this queue one task at a time: the orchestrator prompt
 (`~/projects/agents/k8s/agent-orchestrator-prompt.md` — renamed 2026-08-19 from

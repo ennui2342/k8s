@@ -477,12 +477,17 @@ commit.
 
 **Every CronJob's schedule must respect the nightly schedule (CLAUDE.md, "Nightly schedule").**
 Check each `spec.schedule` against these, in Europe/London:
-- If it runs **daily or less often**, it must not start inside the **maintenance window,
-  05:10–05:55**, and must be expected to finish before 05:10 if it starts earlier. Jobs running
-  hourly or more often and harmless to miss once are exempt.
-- If it can restart or disrupt `home-assistant` (HA, Predbat, ring-mqtt), `default/mosquitto`,
-  `default/modpoll`, or the node they run on, it must not run in the **protected windows,
-  02:00–05:00 and 16:00–19:00**.
+- If it runs **daily or less often**, it must not start or run in the **agent maintenance
+  window, 22:00–02:00** (unattended upgrades roll out there), and must not start inside the
+  **node maintenance window, 05:10–05:55**. An overnight batch job belongs in the **quiet
+  window, 02:00–05:00**, and must be expected to finish by 05:00. Jobs running hourly or more
+  often and harmless to miss once are exempt.
+- If it can restart or disrupt *any* workload or node (a rollout, restart, image bump, drain), it
+  must not run in the **quiet window, 02:00–05:00**. If it can disrupt `home-assistant` (HA,
+  Predbat, ring-mqtt), `default/mosquitto`, `default/modpoll`, or the node they run on, it must
+  not run in the **peak, 16:00–19:00** either.
+- The same rules apply to an app's own recurring jobs (Solid Queue `config/recurring.yml` in
+  opsimath and mg-reporting), checked against the app repo when the audit can reach it.
 - It should set `spec.timeZone: Europe/London`. A schedule left on UTC moves an hour against
   these windows every BST: check its local time in **both** GMT and BST.
 - Adding or moving a daily-or-rarer job means adding or updating its row in CLAUDE.md's
@@ -490,7 +495,9 @@ Check each `spec.schedule` against these, in Europe/London:
 
 Added 2026-11-26 (tm `6687a9cb`): the node reboot slots (then 04:15–05:00) sat inside the
 battery's 02:00–05:00 cheap-charge window, rebooting Predbat's and HA's nodes mid-charge, and
-nothing checked new schedules against anything else running overnight.
+nothing checked new schedules against anything else running overnight. Extended 2026-11-29 to
+the agent maintenance window and the quiet window, when agent upgrades moved to 22:00–01:00 and
+the night was split so upgrades can't land mid-way through an app's batch.
 
 **Every `image:` line has exactly one update owner (SECURITY.md, "Who updates what").** Check
 every container and initContainer image in every manifest (HelmRelease `values` image overrides
