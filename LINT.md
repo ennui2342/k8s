@@ -479,9 +479,11 @@ commit.
 Check each `spec.schedule` against these, in Europe/London:
 - If it runs **daily or less often**, it must not start or run in the **agent maintenance
   window, 22:00–02:00** (unattended upgrades roll out there), and must not start inside the
-  **node maintenance window, 05:10–05:55**. An overnight batch job belongs in the **quiet
-  window, 02:00–05:00**, and must be expected to finish by 05:00. Jobs running hourly or more
-  often and harmless to miss once are exempt.
+  **node maintenance window, 05:10–05:55**. An overnight batch job belongs in the **app jobs
+  window, 02:00–05:00**, and must **finish** in it: it must set `activeDeadlineSeconds`, and
+  schedule time + `activeDeadlineSeconds` must be at or before 05:00 (05:00–05:10 is buffer,
+  not schedule time). A daytime job (06:00–22:00) needs its reason in a comment above
+  `schedule:`. Jobs running hourly or more often and harmless to miss once are exempt.
 - If it can restart or disrupt *any* workload or node (a rollout, restart, image bump, drain), it
   must not run in the **app jobs window, 02:00–05:00**. If it can disrupt `home-assistant` (HA,
   Predbat, ring-mqtt), `default/mosquitto`, `default/modpoll`, or the node they run on, it must
@@ -492,7 +494,10 @@ Check each `spec.schedule` against these, in Europe/London:
   (`/Volumes/SSD/pipelines/*.yaml`, `type: cron` connections), and the rows of CLAUDE.md's nightly
   table (a third-party app's built-in jobs, e.g. Home Assistant's backups, are recorded there).
   Overnight (22:00–06:00), a daily-or-rarer job may only be an app job in 02:00–05:00, agent
-  maintenance in 22:00–02:00, or a node reboot. And no daily job between 01:00 and 02:00 local,
+  maintenance in 22:00–02:00, or a node reboot. The finish rule is the same: an aswarm cron
+  pipeline's start + its agents' `timeout:` must be by 05:00; a scheduler with no hard limit
+  (Solid Queue) needs start + twice its usual run time by 05:00, with the usual time recorded in
+  CLAUDE.md's nightly table. And no daily job between 01:00 and 02:00 local,
   the hour clock changes skip (March) or repeat (October).
 - It should set `spec.timeZone: Europe/London`. A schedule left on UTC moves an hour against
   these windows every BST: check its local time in **both** GMT and BST.

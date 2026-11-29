@@ -10,7 +10,7 @@ metadata:
   name: home-energy-monitor
   namespace: monitoring
 spec:
-  schedule: "15 6 * * *"
+  schedule: "30 4 * * *"
   timeZone: Europe/London
   concurrencyPolicy: Forbid
   jobTemplate:

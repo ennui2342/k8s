@@ -961,7 +961,7 @@ Config (`MARIADB_ROOT_PASSWORD`, `ISFDB_WIKI_USERNAME`, `ISFDB_WIKI_PASSWORD`) s
 passed into the built image as env vars by the Deployment/CronJob either way.
 
 The MariaDB PVC is empty on a fresh cluster — trigger an initial import manually rather than
-waiting for Sunday:
+waiting for the Monday 02:00 run:
 
 ```sh
 kubectl create job --from=cronjob/isfdb-refresh isfdb-refresh-manual -n isfdb
@@ -986,7 +986,7 @@ scrape once the wiki started blocking bots. Two things to know, from Mark (2026-
 - **Gaps are normal.** ISFDB posts roughly weekly, but the folder's history has gaps of a week or
   two. `refresh.py` fails on purpose when the newest dump is over `MAX_BACKUP_AGE_DAYS` (14) old,
   which raises `KubeJobFailed` and a health-monitor task. A first or second missed week is
-  "keep an eye on it", not a fault: last week's data stays live, and the next Sunday run picks up
+  "keep an eye on it", not a fault: last week's data stays live, and the next Monday 02:00 run picks up
   a new dump by itself.
 - **The folder can move without notice.** ISFDB's admin warned that they occasionally have to move
   to a new Drive folder, and there's no way to be told when they do. If the failures run past a

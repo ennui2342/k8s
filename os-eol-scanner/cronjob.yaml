@@ -255,7 +255,7 @@ metadata:
   name: os-eol-scanner
   namespace: monitoring
 spec:
-  schedule: "30 7 * * 1"
+  schedule: "15 2 * * 1"
   timeZone: Europe/London
   concurrencyPolicy: Forbid
   jobTemplate:
