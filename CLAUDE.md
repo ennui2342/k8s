@@ -110,7 +110,11 @@ schedule time**, and the node reboots start at 05:10 whatever is still running:
   every-few-minutes ones have no time zone, where it doesn't matter.
 - **Use `timeZone: Europe/London`** on any CronJob tied to these windows. A UTC schedule drifts an
   hour against them every summer (BST). `LINT.md` checks CronJobs against all of this.
-- **Keep this table current** when you add or move anything that runs overnight:
+- **Keep this table current** when you add, move or re-time anything daily-or-rarer, in the same
+  commit. The deploy and upgrade specialists do this as part of every change ("Keep the records
+  current" in their prompts), and the fortnightly fleet audit rebuilds the list from every live
+  source (CronJobs, app schedulers in `~/projects/*`, aswarm pipelines, node cron and timers) and
+  fixes or tickets any drift (its "Phase 1b"). So a job missing from this table is a bug:
 
 | Europe/London | What |
 |---|---|

@@ -9,6 +9,12 @@ not true yet (see "History"). Keep it current: when an update route changes, cha
 `CLAUDE.md` has the cluster facts; `LINT.md` has the checkable rules this implies;
 `RUNBOOK.md` has procedures. This file is the policy and the map.
 
+**Who keeps it true:** the deploy and upgrade specialists update it in the same commit as any
+change to how an image gets updated ("Keep the records current" in their prompts), and the
+fortnightly fleet audit checks it against reality every run (its "Phase 1b": Dependabot on every
+image-building repo, the Exceptions and gaps tables against their tasks, `.github/dependabot.yml`
+against what's written here).
+
 ## Principles
 
 1. **Automatic by default.** A fix that waits for a human to have time doesn't get applied.
