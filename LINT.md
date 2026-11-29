@@ -492,6 +492,27 @@ Added 2026-11-26 (tm `6687a9cb`): the node reboot slots (then 04:15–05:00) sat
 battery's 02:00–05:00 cheap-charge window, rebooting Predbat's and HA's nodes mid-charge, and
 nothing checked new schedules against anything else running overnight.
 
+**Every `image:` line has exactly one update owner (SECURITY.md, "Who updates what").** Check
+every container and initContainer image in every manifest (HelmRelease `values` image overrides
+too):
+- `ghcr.io/ennui2342/*`: must carry a `# {"$imagepolicy": "flux-system:<name>"}` marker whose
+  policy exists in `flux-system/*-image-automation.yaml`, **unless** the app is in SECURITY.md's
+  "Exceptions" table. Flux owns it; it must not also match a `.github/dependabot.yml` directory
+  without being ignored there.
+- `127.0.0.1:30500/*`: must be a `patched_image` in `trivy/patched-images.yaml` (a fork: the
+  reconcile scanner owns it), or one of our own local tooling builds (`k8s-toolbox`, `crane`,
+  both with a Dockerfile in this repo), or in SECURITY.md's "Exceptions" table (`isfdb-mirror`).
+- Anything else (a plain upstream tag): its directory should be listed in `.github/dependabot.yml`.
+  Until tm `da4822f8` closes, report those not yet listed as a count, not as violations.
+- A floating tag (`latest`, `latest-patched`, a bare branch name) has nothing to compare against,
+  so no tool can own it: flag it (global CLAUDE.md, "Containerized release versioning").
+
+Also check the other direction: every app in SECURITY.md's "Exceptions" table still has an open
+tm task for its route forward, and no `CLAUDE.md` entry says "bump by hand" without being in
+that table. Added 2026-11-29: the security-updates survey found `allsky-meteors` and
+`isfdb-mirror` moving by hand with no recorded reason, Predbat's reason ("releases too often")
+answered by pacing rather than a human gate, and nothing checking any of it.
+
 ## Starter items — not yet verified repo-wide
 
 Empty as of 2026-11-15 (unchanged since 2026-09-01; the 2026-11-15 CA-expiry and doc-image-tag rules, like 2026-11-01's, were concrete enough to go straight into Confirmed rules). The next durable finding (from a future audit's research pass, or from

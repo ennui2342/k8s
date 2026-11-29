@@ -1,0 +1,45 @@
+name: Dependabot auto-merge
+
+# Patch and minor image bumps from Dependabot (.github/dependabot.yml) merge
+# themselves, and Flux rolls them out within minutes. Majors wait for a human.
+#
+# Merges only on weekdays 10:00-15:00 Europe/London, so the rollout stays clear
+# of the battery's protected windows (02:00-05:00, 16:00-19:00) and the
+# 05:10-05:55 maintenance window (CLAUDE.md, "Nightly schedule"). A PR outside
+# those hours waits: Dependabot rebases it whenever main moves, which re-runs
+# this, so it merges at the next in-hours rebase or next week's run.
+#
+# GITHUB_TOKEN is enough here: nothing in this repo needs a workflow to run on
+# the merge commit, Flux just pulls main.
+on:
+  pull_request:
+    types: [opened, synchronize, reopened]
+
+permissions:
+  contents: write
+  pull-requests: write
+
+jobs:
+  automerge:
+    if: github.event.pull_request.user.login == 'dependabot[bot]'
+    runs-on: ubuntu-latest
+    steps:
+      - name: Dependabot metadata
+        id: meta
+        uses: dependabot/fetch-metadata@v3
+        with:
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Merge patch/minor updates in safe hours
+        if: contains(fromJSON('["version-update:semver-patch","version-update:semver-minor"]'), steps.meta.outputs.update-type)
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          PR_URL: ${{ github.event.pull_request.html_url }}
+        run: |
+          day=$(TZ=Europe/London date +%u)
+          hour=$(TZ=Europe/London date +%H)
+          if [ "$day" -gt 5 ] || [ "$hour" -lt 10 ] || [ "$hour" -ge 15 ]; then
+            echo "Outside weekday 10:00-15:00 Europe/London (day $day, hour $hour): leaving for a later run"
+            exit 0
+          fi
+          gh pr merge --squash "$PR_URL"

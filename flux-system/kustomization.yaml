@@ -8,6 +8,7 @@ resources:
 - mg-reporting-image-automation.yaml
 - mg-reporting-ghcr-secret.yaml
 - home-energy-image-automation.yaml
+- allsky-meteors-image-automation.yaml
 - birdbox-image-automation.yaml
 - discord-alert.yaml
 - discord-webhook-secret.yaml

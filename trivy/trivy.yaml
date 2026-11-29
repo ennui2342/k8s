@@ -38,6 +38,72 @@ metadata:
   name: trivy-reconcile-script
   namespace: monitoring
 data:
+  list-images.py: |
+    # Every own or forked image a workload runs, with the workloads running
+    # it, for own-scan.sh. Reads workload specs (not pods), so CronJob images
+    # are included even when no Job is running.
+    import json, subprocess
+    OWN_PREFIXES = ('ghcr.io/ennui2342/', '127.0.0.1:30500/')
+    out = json.loads(subprocess.check_output(
+        ['kubectl', 'get', 'deployments,statefulsets,daemonsets,cronjobs', '-A', '-o', 'json']))
+    images = {}
+    for o in out['items']:
+        spec = o['spec']
+        if o['kind'] == 'CronJob':
+            spec = spec['jobTemplate']['spec']
+        pod = spec['template']['spec']
+        wl = f"{o['metadata']['namespace']}/{o['kind']}/{o['metadata']['name']}"
+        for c in pod.get('initContainers', []) + pod.get('containers', []):
+            if c['image'].startswith(OWN_PREFIXES):
+                images.setdefault(c['image'], set()).add(wl)
+    json.dump({k: sorted(v) for k, v in images.items()}, open('/report/own-images.json', 'w'), indent=1)
+    open('/report/own-images.txt', 'w').write(''.join(f'{i}\n' for i in sorted(images)))
+    print(f'list-images: {len(images)} own/forked image(s)')
+  own-scan.sh: |
+    #!/bin/sh
+    # Scan own and forked images, which trivy kubernetes can't: 127.0.0.1:30500
+    # is the pod itself, not the node's registry, and it wants an amd64
+    # variant our arm64-only images don't have. Reach the registry through
+    # its Service instead, scan the arm64 variant (what the nodes run), and
+    # log in to GHCR for the private ones. A failed scan is recorded, and
+    # notify.py files it, rather than being dropped.
+    mkdir -p /report/own
+    i=0
+    while IFS= read -r img; do
+      [ -n "$img" ] || continue
+      ref="$img"
+      insecure=""
+      case "$img" in
+        127.0.0.1:30500/*)
+          ref="registry.registry.svc.cluster.local:5000/${img#127.0.0.1:30500/}"
+          insecure="--insecure"
+          ;;
+      esac
+      printf '%s\n' "$img" > "/report/own/${i}.ref"
+      echo "own-scan: $img"
+      # Two tries: big layers (indi-allsky-web's is 800 MB) sometimes drop
+      # mid-download from GHCR (HTTP/2 PROTOCOL_ERROR, seen 2026-11-29).
+      ok=""
+      for attempt in 1 2; do
+        if trivy image \
+            --platform linux/arm64 \
+            --severity HIGH,CRITICAL \
+            --ignore-unfixed \
+            --scanners vuln \
+            --format json \
+            --quiet \
+            --timeout 20m \
+            $insecure \
+            --output "/report/own/${i}.json" \
+            "$ref"; then
+          ok=1
+          break
+        fi
+        echo "own-scan: attempt $attempt failed for $img"
+      done
+      [ -n "$ok" ] || { echo "own-scan: FAILED $img"; echo '{"ScanFailed": true}' > "/report/own/${i}.json"; }
+      i=$((i + 1))
+    done < /report/own-images.txt
   reconcile.sh: |
     #!/bin/sh
     # For each tracked patched-image entry, scan the plain upstream image
@@ -165,13 +231,30 @@ metadata:
 data:
   notify.py: |
     import json, subprocess, os, sys, re, hashlib, glob
-    from datetime import date
+    from datetime import date, datetime, timedelta, timezone
     import yaml
 
     TM_API = 'http://api.taskmgt.svc.cluster.local:8081'
     webhook = os.environ['DISCORD_WEBHOOK']
     PATCHED_IMAGES_PATH = '/config/patched-images.yaml'
     RECONCILE_DIR = '/report/reconcile'
+    OWN_DIR = '/report/own'
+    # DRY_RUN=1: read tm, but print instead of creating/updating tasks or
+    # posting to Discord. For testing a change against a real scan.
+    DRY_RUN = os.environ.get('DRY_RUN') == '1'
+
+    # Images built by us (CI in an app repo) or forked by us (local registry).
+    # trivy kubernetes can't scan these (the local registry is unreachable
+    # from the pod as 127.0.0.1, and our arm64-only images have no amd64
+    # variant, which it insists on), so own-scan.sh scans them separately.
+    OWN_PREFIXES = ('ghcr.io/ennui2342/', '127.0.0.1:30500/')
+    # Library CVEs in our own app images are Dependabot's to fix in the app
+    # repo (see SECURITY.md). Trivy only audits: it files once a fix has had
+    # this long to arrive and still isn't running.
+    LIB_GRACE_DAYS = 14
+    # First runs after a coverage change can find a lot at once; file the
+    # worst this many per run and leave the rest for next week.
+    MAX_NEW_TASKS = 10
 
     STATUS_TOKEN_RE = re.compile(r'\s*§\S+')
 
@@ -199,6 +282,9 @@ data:
             return []
 
     def create_task(text):
+        if DRY_RUN:
+            print('DRY_RUN create:\n  ' + text.replace('\n', '\n  '))
+            return 'dry-run'
         r = subprocess.run(
             ['curl', '-sf', '-X', 'POST', f'{TM_API}/tasks',
              '-H', 'Content-Type: application/json', '-d', json.dumps({'text': text})],
@@ -212,6 +298,9 @@ data:
         return resp.get('id')
 
     def update_task(task_id, text):
+        if DRY_RUN:
+            print(f'DRY_RUN update {task_id}: ' + text.split('\n', 1)[0])
+            return True
         r = subprocess.run(
             ['curl', '-sf', '-X', 'PATCH', f'{TM_API}/tasks/{task_id}',
              '-H', 'Content-Type: application/json', '-d', json.dumps({'text': text})],
@@ -244,22 +333,62 @@ data:
         print(f'Failed to parse scan output: {e}', file=sys.stderr)
         sys.exit(1)
 
-    # Aggregate per unique image, deduplicating CVEs
+    # --- Load patched-images tracking/exceptions file ---
+    try:
+        patched_entries = yaml.safe_load(open(PATCHED_IMAGES_PATH)) or []
+    except FileNotFoundError:
+        patched_entries = []
+    except Exception as e:
+        print(f'Warning: could not parse patched-images.yaml: {e}', file=sys.stderr)
+        patched_entries = []
+
+    patched_by_image = {e['patched_image']: e for e in patched_entries if e.get('patched_image')}
+
+    def is_fork(image):
+        return any(image.startswith(p) for p in patched_by_image)
+
+    # deferred-migration entries park a whole image behind a migration task
+    # (e.g. influxdb 1.8 -> tm 94978139): no per-CVE task, the migration is the fix.
+    deferred_migration = [e['patched_image'] for e in patched_entries
+                          if e.get('strategy') == 'deferred-migration' and e.get('patched_image')]
+
+    def is_parked(image):
+        return any(image.startswith(p) for p in deferred_migration)
+
+    def is_own_app(image):
+        return image.startswith(OWN_PREFIXES) and not is_fork(image)
+
+    grace_cutoff = datetime.now(timezone.utc) - timedelta(days=LIB_GRACE_DAYS)
+
+    def past_grace(v):
+        published = v.get('PublishedDate')
+        if not published:
+            return True
+        try:
+            return datetime.fromisoformat(published.replace('Z', '+00:00')) < grace_cutoff
+        except ValueError:
+            return True
+
+    # Aggregate per unique image, deduplicating CVEs. The key is the OS
+    # result's Target ("repo:tag (debian 13.7)"), which existing task titles
+    # are keyed on; an image with no OS (distroless, Go binary only) uses its
+    # bare reference. Library results (gems, pip, npm, Go binaries) carry a
+    # path or language name as Target, so they're filed under their image's
+    # key: each trivy Resource is exactly one container image. Until
+    # 2026-11-29 they were dropped outright, so no library CVE ever filed.
     images = {}
-    for resource in data.get('Resources', []):
-        ns = resource.get('Namespace', 'unknown')
-        kind = resource.get('Kind', 'unknown')
-        name = resource.get('Name', 'unknown')
-        for result in resource.get('Results', []):
-            image = result.get('Target', 'unknown')
-            if '(' not in image:
-                continue
+    def add_results(ref, results, workloads):
+        os_target = next((r.get('Target') for r in results if r.get('Class') == 'os-pkgs'), None)
+        image = os_target or ref
+        for result in results:
             vulns = result.get('Vulnerabilities') or []
+            if result.get('Class') != 'os-pkgs' and is_own_app(ref):
+                vulns = [v for v in vulns if past_grace(v)]
             if not vulns:
                 continue
             if image not in images:
-                images[image] = {'critical': 0, 'high': 0, 'cves': {}, 'workloads': set()}
-            images[image]['workloads'].add(f"{ns}/{kind}/{name}")
+                images[image] = {'critical': 0, 'high': 0, 'cves': {}, 'workloads': set(), 'ref': ref}
+            images[image]['workloads'] |= set(workloads)
             for v in vulns:
                 cve_id = v.get('VulnerabilityID', '')
                 if cve_id in images[image]['cves']:
@@ -271,21 +400,64 @@ data:
                     images[image]['critical'] += 1
                 elif sev == 'HIGH':
                     images[image]['high'] += 1
-                note = f"{cve_id} ({sev}): {title}"
+                pkg = v.get('PkgName', '')
+                lead = f"{pkg} " if pkg and not title.lower().startswith(pkg.lower()) else ''
+                note = f"{cve_id} ({sev}): {lead}{title}"
                 if fixed:
                     note += f" -> fix: {fixed}"
                 images[image]['cves'][cve_id] = note
 
-    # --- Load patched-images tracking/exceptions file ---
+    # --- Own and forked images: scanned separately by own-scan.sh ---
     try:
-        patched_entries = yaml.safe_load(open(PATCHED_IMAGES_PATH)) or []
-    except FileNotFoundError:
-        patched_entries = []
+        own_workloads = json.load(open('/report/own-images.json'))
     except Exception as e:
-        print(f'Warning: could not parse patched-images.yaml: {e}', file=sys.stderr)
-        patched_entries = []
+        print(f'Own-image list missing or unreadable ({e}): own images NOT scanned this run', file=sys.stderr)
+        own_workloads = None
+    own_failed = []
+    own_reports = []  # (image, report) for the EOL check below
+    for ref_file in sorted(glob.glob(f'{OWN_DIR}/*.ref')):
+        image = open(ref_file).read().strip()
+        try:
+            report = json.load(open(ref_file[:-4] + '.json'))
+        except Exception:
+            report = {'ScanFailed': True}
+        if report.get('ScanFailed'):
+            own_failed.append(image)
+            continue
+        # own-scan.sh rewrote the local registry to its Service address;
+        # put the name back so tasks name the image as manifests do.
+        scanned = report.get('ArtifactName', image)
+        results = report.get('Results') or []
+        for r in results:
+            if r.get('Target', '').startswith(scanned):
+                r['Target'] = image + r['Target'][len(scanned):]
+        own_reports.append((image, report))
+        add_results(image, results, (own_workloads or {}).get(image, []))
 
-    patched_by_image = {e['patched_image']: e for e in patched_entries if e.get('patched_image')}
+    WORKLOAD_KINDS = {'Deployment', 'StatefulSet', 'DaemonSet', 'CronJob', 'Job', 'ReplicaSet', 'Pod'}
+    own_set = set(own_workloads or {})
+    own_wls = {w for ws in (own_workloads or {}).values() for w in ws}
+    unscanned = set(own_failed)
+    for resource in data.get('Resources', []):
+        ns = resource.get('Namespace', 'unknown')
+        kind = resource.get('Kind', 'unknown')
+        name = resource.get('Name', 'unknown')
+        meta = (resource.get('Metadata') or [{}])[0]
+        ref = meta.get('Reference') or (meta.get('RepoTags') or [None])[0]
+        wl = f"{ns}/{kind}/{name}"
+        if kind not in WORKLOAD_KINDS:
+            # ControlPlaneComponents/NodeComponents/Cluster carry no image.
+            continue
+        if not ref:
+            # trivy kubernetes couldn't pull it. Own/forked images are covered
+            # by own-scan.sh; anything else is a blind spot, reported below.
+            if wl not in own_wls:
+                unscanned.add(wl)
+            continue
+        if ref in own_set:
+            continue
+        add_results(ref, resource.get('Results') or [], [wl])
+
 
     if not images:
         print('No fixable HIGH/CRITICAL CVEs found in scanned images')
@@ -307,10 +479,16 @@ data:
     new_findings = []
     updated_findings = []
     bundled = {}  # k3s-bundled images, folded into one k3s-upgrade task below
-    for image, info in images.items():
-        # Already-tracked fork: suppress per-CVE nagging, reconciliation handles it.
-        if any(image.startswith(p) for p in patched_by_image):
-            print(f'Suppressing {image}: tracked fork in patched-images.yaml')
+    deferred = []
+    # Worst first, so MAX_NEW_TASKS keeps the ones that matter most.
+    for image, info in sorted(images.items(), key=lambda kv: (-kv[1]['critical'], -kv[1]['high'], kv[0])):
+        # Forks are NOT suppressed (they were until 2026-11-29, which hid every
+        # CVE published after a fork was built): a fixable CVE in a fork means
+        # rebuild it. Reconciliation still separately checks whether upstream
+        # has caught up enough to drop the fork. Only deferred-migration
+        # entries stay silent here.
+        if is_parked(image):
+            print(f'Suppressing {image}: deferred-migration entry in patched-images.yaml')
             continue
 
         # k3s-bundled Addon (rancher/*): no standalone bump exists, only a k3s
@@ -342,12 +520,22 @@ data:
         if len(cve_list) > 10:
             notes += f"\n* ... and {len(cve_list) - 10} more CVEs"
         notes += '\n* Workloads: ' + ', '.join(sorted(info['workloads']))
+        if is_fork(info['ref']):
+            notes += ('\n* Local fork (trivy/patched-images.yaml): rebuild it from its Dockerfile in '
+                      'trivy/patched-images/ to pick up the fixes, bump the tag, and update the entry.')
+        elif is_own_app(info['ref']):
+            notes += (f'\n* Our own image: the fix belongs in the app repo. Library CVEs are listed only '
+                      f'after {LIB_GRACE_DAYS} days, so Dependabot has had its chance: merge its PR, or add '
+                      f'Dependabot if the repo has none. OS CVEs need a rebuild. See SECURITY.md.')
         fingerprint = cve_hash(cve_ids)
         notes += f'\n* CVEHash: {fingerprint}'
         full_text = title + '\n' + notes
 
         existing = find_task(prefix, cve_scanner_tasks)
         if existing is None:
+            if len(new_findings) >= MAX_NEW_TASKS:
+                deferred.append(image)
+                continue
             if create_task(full_text):
                 new_findings.append(f"{image}: {sev_str}")
             continue
@@ -377,7 +565,14 @@ data:
         if not m:
             continue
         image = m.group(1)
-        if image in seen_images or any(image.startswith(p) for p in patched_by_image):
+        if image in seen_images or image in deferred or is_parked(image):
+            continue
+        # Not scanned is not clean: never close a task on missing data.
+        ref = image.split(' (', 1)[0]
+        wl_m = re.search(r'^\* Workloads: (.+)$', t['text'], re.M)
+        task_wls = set(wl_m.group(1).split(', ')) if wl_m else set()
+        if ref in unscanned or task_wls & unscanned or (own_workloads is None and ref.startswith(OWN_PREFIXES)):
+            print(f'Keeping {t["id"]} open: {image} was not scanned this run')
             continue
         if is_k3s_bundled(image):
             # Pre-fold per-image task: the k3s task below now tracks it.
@@ -451,6 +646,11 @@ data:
         return found
 
     eosl = collect_eosl(data)
+    for image, report in own_reports:
+        osinfo = (report.get('Metadata') or {}).get('OS') or {}
+        if osinfo.get('EOSL'):
+            eosl.setdefault(image, {'os': f"{osinfo.get('Family', '?')} {osinfo.get('Name', '?')}", 'workloads': set()})
+            eosl[image]['workloads'] |= set((own_workloads or {}).get(image, []))
     eosl_seen = set()
     for image, info in sorted(eosl.items()):
         if is_k3s_bundled(image):
@@ -480,6 +680,33 @@ data:
         if update_task(t['id'], set_status(t['text'] + '\n* Resolved: no longer on an end-of-life OS as of this scan', 'closed')):
             closed_findings.append(f"{m.group(1)}: off its end-of-life OS")
 
+    # --- Images no scan could read: one task, kept current, closed when empty ---
+    # A scanner that can't see an image must say so, not report it clean (see
+    # CLAUDE.md's Monitoring & Alerting corollary). Until 2026-11-29 28 images,
+    # every local-registry one and our arm64-only ones, failed silently.
+    UNSCANNED_PREFIX = 'CVE scanner could not scan '
+    unscanned_task = find_task(UNSCANNED_PREFIX, cve_scanner_tasks)
+    if own_workloads is None:
+        unscanned.add('(own-image list missing: every own and forked image)')
+    if unscanned:
+        items = sorted(unscanned)
+        text = (f"{UNSCANNED_PREFIX}{len(items)} image(s)/workload(s) — no CVE data for them !2 #~health "
+                f"+cli.claude-code.k8s <cli.cve-scanner\n"
+                f"* These were not scanned this run, so their tasks are left as they are, not closed. "
+                f"See the cve-scanner Job's list-images/scan/own-scan logs for the error.\n"
+                + '\n'.join(f'* {i}' for i in items[:40])
+                + (f'\n* ... and {len(items) - 40} more' if len(items) > 40 else '')
+                + f"\n* UnscannedHash: {cve_hash(items)}")
+        if unscanned_task is None:
+            if create_task(text):
+                new_findings.append(f'{len(items)} image(s) could not be scanned')
+        elif unscanned_task.get('status') != 'wait' and f'UnscannedHash: {cve_hash(items)}' not in unscanned_task['text']:
+            if update_task(unscanned_task['id'], text):
+                updated_findings.append(f'{len(items)} image(s) could not be scanned')
+    elif unscanned_task and unscanned_task.get('status') == 'open':
+        if update_task(unscanned_task['id'], set_status(unscanned_task['text'] + '\n* Resolved: every image scanned this run', 'closed')):
+            closed_findings.append('every image scanned again')
+
     # --- Discord summary: what changed this run, not everything outstanding ---
     # Confirmed live 2026-08-03: the old version listed every currently-vulnerable
     # image every week regardless of whether anything was new, making the message
@@ -487,7 +714,10 @@ data:
     # run (13 of 13 tracked images unchanged/already-triaged that week). Skips and
     # tracked-fork suppressions are deliberately left out — they're unchanged
     # state already visible in tm, not something this run found.
-    if new_findings or updated_findings or closed_findings:
+    if DRY_RUN:
+        print(f'DRY_RUN: {len(new_findings)} new, {len(updated_findings)} updated, '
+              f'{len(closed_findings)} closed, {len(deferred)} deferred; Discord not posted')
+    elif new_findings or updated_findings or closed_findings or deferred:
         lines = ['**Weekly CVE Scan** — changes this run']
         if new_findings:
             lines.append(f'\n🆕 New ({len(new_findings)}):')
@@ -498,6 +728,8 @@ data:
         if closed_findings:
             lines.append(f'\n✅ Resolved, no longer flagged ({len(closed_findings)}):')
             lines += [f'• {f}' for f in closed_findings]
+        if deferred:
+            lines.append(f'\n⏳ {len(deferred)} more image(s) deferred to next week (max {MAX_NEW_TASKS} new tasks per run)')
         message = '\n'.join(lines)[:2000]
 
         r = subprocess.run(
@@ -707,6 +939,44 @@ spec:
               mountPath: /report
             - name: cache
               mountPath: /root/.cache/trivy
+          - name: list-images
+            image: 127.0.0.1:30500/k8s-toolbox:1.36.5-20261024
+            imagePullPolicy: IfNotPresent
+            command:
+            - python3
+            - /scripts/list-images.py
+            volumeMounts:
+            - name: report
+              mountPath: /report
+            - name: reconcile-scripts
+              mountPath: /scripts
+          - name: own-scan
+            image: 127.0.0.1:30500/trivy:0.76.2-patched-20261112
+            imagePullPolicy: IfNotPresent
+            env:
+            # Read-only GHCR token, for our private images (mg-reporting).
+            - name: TRIVY_USERNAME
+              valueFrom:
+                secretKeyRef:
+                  name: ghcr-read
+                  key: username
+                  optional: true
+            - name: TRIVY_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: ghcr-read
+                  key: password
+                  optional: true
+            command:
+            - /bin/sh
+            - /scripts/own-scan.sh
+            volumeMounts:
+            - name: report
+              mountPath: /report
+            - name: cache
+              mountPath: /root/.cache/trivy
+            - name: reconcile-scripts
+              mountPath: /scripts
           - name: discover-newer-tags
             # Locally built (trivy/crane/Dockerfile): crane binary + busybox shell.
             # Replaces the floating, CVE-laden crane:debug tag.

@@ -1,0 +1,55 @@
+---
+# Watch ghcr.io/ennui2342/allsky-meteors for new 1.YYYYMMDD.RUN tags (meteor scorer CronJob in ./allsky).
+# Public package (code only; site config lives in allsky/meteors-config/) - no pull credential needed.
+# Scoped to ./allsky, but only lines with an $imagepolicy marker change: indi-allsky-web has none,
+# since it moves in step with the camera Pi (SECURITY.md, "Deploy routes").
+apiVersion: image.toolkit.fluxcd.io/v1
+kind: ImageRepository
+metadata:
+  name: allsky-meteors
+  namespace: flux-system
+spec:
+  image: ghcr.io/ennui2342/allsky-meteors
+  interval: 5m
+---
+apiVersion: image.toolkit.fluxcd.io/v1
+kind: ImagePolicy
+metadata:
+  name: allsky-meteors
+  namespace: flux-system
+spec:
+  imageRepositoryRef:
+    name: allsky-meteors
+  policy:
+    semver:
+      range: ">=1.0.0"
+---
+apiVersion: image.toolkit.fluxcd.io/v1
+kind: ImageUpdateAutomation
+metadata:
+  name: allsky-meteors
+  namespace: flux-system
+spec:
+  interval: 5m
+  sourceRef:
+    kind: GitRepository
+    name: flux-system
+  git:
+    checkout:
+      ref:
+        branch: main
+    commit:
+      author:
+        email: fluxcdbot@users.noreply.github.com
+        name: Flux
+      messageTemplate: |
+        chore: update allsky-meteors image tag(s)
+
+        {{range .Changed.Changes -}}
+        - {{.OldValue}} -> {{.NewValue}}
+        {{end -}}
+    push:
+      branch: main
+  update:
+    path: ./allsky
+    strategy: Setters

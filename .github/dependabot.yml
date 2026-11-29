@@ -1,0 +1,30 @@
+# Third-party image tags in this repo's manifests. One tool per image line
+# (SECURITY.md, "Who updates what"):
+# - plain upstream images: Dependabot, here
+# - our own ghcr.io/ennui2342/* images: Flux image automation, never Dependabot
+# - local forks (127.0.0.1:30500/*): the reconcile scanner (trivy/), never
+#   Dependabot; once a fork is reverted to its upstream tag, Dependabot owns it
+#   again from the next run.
+# Add a directory to `directories` to put that app's upstream images under
+# Dependabot. Updates wait out a 7-day cooldown (others find the bad releases
+# first), arrive as one weekly PR per image, and patch/minor ones merge
+# themselves in safe hours (.github/workflows/dependabot-automerge.yml);
+# majors wait for a human.
+version: 2
+updates:
+- package-ecosystem: docker
+  directories:
+    - "/predbat"
+  schedule:
+    interval: weekly
+    day: tuesday
+    time: "11:00"
+    timezone: Europe/London
+  cooldown:
+    default-days: 7
+  open-pull-requests-limit: 5
+  ignore:
+    - dependency-name: "ghcr.io/ennui2342/*"
+    - dependency-name: "127.0.0.1:30500/*"
+  commit-message:
+    prefix: "deps"
