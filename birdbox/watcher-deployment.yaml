@@ -90,9 +90,9 @@ spec:
             timeoutSeconds: 10
             failureThreshold: 3
           resources:
-            # 500m: modelled 0.4-0.6 cores on a Pi 4 (the 360p stream is 25 fps and
-            # every frame must be decoded). Re-measure after deploy; if it's above
-            # ~0.7, have go2rtc on the Mac serve a ready-made 5 fps stream instead.
+            # 500m: measured ~0.4 cores on k8s-1 (2026-11-29; the 360p stream is 25 fps
+            # and every frame must be decoded). If it grows past ~0.7, have go2rtc on
+            # the Mac serve a ready-made 5 fps stream instead.
             requests:
               cpu: 500m
               memory: 512Mi
