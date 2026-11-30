@@ -90,6 +90,9 @@ exempt. Nothing else is scattered through the night.
   - `timeout:` on an aswarm agent
   - the specialists' own deadline in the agent window
 
+  **Set a limit from the job's measured run times** (its past Jobs' durations), never a guess:
+  a too-tight limit kills the job, as one did on 2026-11-30.
+
   Where a job has no hard limit (an app's internal scheduler, such as Solid Queue), its start
   plus **twice** its usual run time must fit, and the usual run time goes in the batch schedule.
   **05:00–05:10 is buffer for overruns, never schedule time.**
@@ -128,7 +131,7 @@ run time where there's no limit.
 | Mon 02:00 | isfdb-refresh (CronJob) | `isfdb/refresh-cronjob.yaml` | 1h | Weekly ISFDB reload. Dumps are dated Saturday, so Monday leaves a day's margin (was Sun 08:00 until 2026-11-29) |
 | Mon 02:15 | os-eol-scanner (CronJob) | `os-eol-scanner/cronjob.yaml` | 2 min | (was Mon 07:30) |
 | 02:30 | competitor-keeper (aswarm) | `/Volumes/SSD/pipelines/competitor-keeper.yaml` | 2h | C&C briefing, emailed when done; the Monday edition also does the monthly checks (was 08:15) |
-| Mon 02:30 | syncthing-conflict-monitor (CronJob) | `syncthing/cronjob.yaml` | 5 min | (was Mon 09:00) |
+| Mon 02:30 | syncthing-conflict-monitor (CronJob) | `syncthing/cronjob.yaml` | 1h (usually 15–35 min) | (was Mon 09:00) |
 | 02:30–04:50 | opsimath nightly batch (Solid Queue) | `~/projects/opsimath/config/recurring.yml` | ~ each job | line wants 02:30, known editions 02:40, wishlist 02:50, anchored refresh 03:30, decision sweep 03:45, mobile snapshot 03:55, eBay sweep 04:00 (~15 min), digest 04:30, cover warm-up 04:40 (~9 min). opsimath's `recurring_schedule_test.rb` keeps every nightly job starting inside 02:00–05:00 |
 | 03:30 | master datastore backup (node cron) | master's root crontab, `master-backup/k3s-backup.sh` | ~1 min | |
 | 04:00 | isfdb-weekly-monitor (aswarm) | `/Volumes/SSD/pipelines/isfdb-weekly-monitor.yaml` | ~1 min | Daily, despite the name (was 06:30) |

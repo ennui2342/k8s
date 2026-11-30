@@ -9,8 +9,11 @@ spec:
   jobTemplate:
     spec:
       ttlSecondsAfterFinished: 604800
-      # In the app jobs window (Mon 02:30), so it must be done well before 05:00.
-      activeDeadlineSeconds: 300
+      # In the app jobs window (Mon 02:30). Runs take 15-35 min (it walks the
+      # synced folders on NFS), so 1h ends it by 03:30, well inside the window.
+      # A 5-minute limit set 2026-11-29 without checking that killed the first
+      # run (2026-11-30).
+      activeDeadlineSeconds: 3600
       template:
         spec:
           restartPolicy: OnFailure
