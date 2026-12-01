@@ -28,9 +28,9 @@ spec:
       containers:
         - name: wallabag
           # Local fork of wallabag/wallabag:2.6.19 since 2026-12-01 (tm 2b66e615): apk upgrade +
-          # twig 3.31 + symfony/cache, http-client 5.4.57. Recipe and revert criteria in
+          # symfony/cache, http-client 5.4.57. Recipe and revert criteria in
           # trivy/patched-images/wallabag/Dockerfile and trivy/patched-images.yaml.
-          image: 127.0.0.1:30500/wallabag:2.6.19-patched-20261201
+          image: 127.0.0.1:30500/wallabag:2.6.19-patched-20261201-2
           imagePullPolicy: IfNotPresent
           args: ["wallabag"]
           ports:
