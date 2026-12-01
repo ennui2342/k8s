@@ -56,7 +56,7 @@ spec:
             # Camera position version: bump on every rehang/rotation, and redraw
             # regions.json (and Frigate's zones) from pinned day + IR frames.
             - name: BIRDBOX_MOUNT
-              value: "1"
+              value: "2"
             - name: BIRDBOX_DATA
               value: /data
             - name: INFLUX_URL

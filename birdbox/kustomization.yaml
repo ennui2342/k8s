@@ -9,7 +9,9 @@ resources:
   - watcher-deployment.yaml
 configMapGenerator:
   # Region polygons (0-1 coordinates) for the watcher: entrance hole and floor;
-  # walls = the rest. Mount 1 = drawn indoors 2026-11-28 from a test frame.
+  # walls = the rest. Mount 2 = hung outside 2026-12-01, drawn from the pinned day
+  # frame (birdbox repo mounts/mount-2/); the floor octagon stays inside the four
+  # corner gaps, which let outside light in. Mount 1 was the indoor bench test.
   - name: birdbox-regions
     namespace: birdbox
     files:
