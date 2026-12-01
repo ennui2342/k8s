@@ -58,7 +58,7 @@ The one-owner rule, per image line in this repo's manifests and per file in the 
 
 | What changes | Where it lives | Owner | Never touched by |
 |---|---|---|---|
-| Libraries and base image inside our own images | App repo: `Gemfile.lock`, `requirements*.txt`, `uv.lock`, `package-lock.json`, `Dockerfile` `FROM`, Actions | **App repo's Dependabot** (every app repo since 2026-12-01: alerts, security updates, weekly version updates Tue 11:00 UK). Patch/minor merge themselves once tests pass where the repo has tests on PRs (opsimath with a token; mg-reporting and home-energy via a weekday sweep with the built-in token). **Majors are announced in #homelab when their PR opens** and never merge themselves. The lock file must be what the image installs, or the alerts describe nothing (taskmgt's didn't, until 2026-12-01) | anything in this repo |
+| Libraries and base image inside our own images | App repo: `Gemfile.lock`, `requirements*.txt`, `uv.lock`, `package-lock.json`, `Dockerfile` `FROM`, Actions | **App repo's Dependabot** (every app repo since 2026-12-01: alerts, security updates, weekly version updates Tue 11:00 UK). Patch/minor merge themselves once the `test` check on the PR passes: opsimath with a token; every other repo via a weekday 10:00–15:00 UK sweep with the built-in token, which then starts the build (2026-12-01). **Majors are announced in #homelab when their PR opens** and never merge themselves. The lock file must be what the image installs, or the alerts describe nothing (taskmgt's didn't, until 2026-12-01) | anything in this repo |
 | Tag of our own image (`ghcr.io/ennui2342/*`) | Manifests here, with a `# {"$imagepolicy": ...}` marker | **Flux image automation** (`flux-system/*-image-automation.yaml`) | Dependabot (ignored in `.github/dependabot.yml`) |
 | Tag of a plain upstream third-party image | Manifests here | **This repo's Dependabot**, for directories listed in `.github/dependabot.yml`; otherwise a human or the `#~upgrade` specialist, until moved | Flux image automation |
 | Fork tag (`127.0.0.1:30500/*`) and its recipe (`trivy/patched-images/<name>/Dockerfile`) | Manifests + `trivy/` | **Reconcile scanner** tasks, worked by the `#~upgrade` specialist | Dependabot (ignored; it can't reach the LAN registry anyway) |
@@ -189,7 +189,7 @@ filing or posting, for testing changes against a real scan.
 | Gap | Task |
 |---|---|
 | Devices off the cluster have no patching or scanning: the indi-allsky camera Pi, the WeeWX Pi (192.168.0.220), the NAS (TerraMaster TOS), Frigate's containers on the Mac Studio, the birdbox camera, Ring/FoxESS/router firmware, microcontrollers | `3b13afca` |
-| Auto-merge of Dependabot's patch/minor PRs runs only in opsimath, mg-reporting and home-energy: taskmgt, birdbox, allsky-meteors, indi-allsky-web and isfdb-adapter have no tests on pull requests to gate a merge on, so their PRs wait for a person or an agent | `5342d2e2` |
+| Dependabot patch/minor PRs now merge themselves in every app repo, but in allsky-meteors, indi-allsky-web and isfdb-adapter the gate is only a smoke test (the image builds and the code imports), since they have no unit tests. A 0.x library's "minor" bump can break an API and still pass a smoke test | `5342d2e2` |
 | isfdb-adapter built by hand, so its Dependabot PRs never deploy | `48040ef7` |
 | indi-allsky-web never rebuilt (Pi coupling) | `bd73ad88` |
 | Most third-party image tags still bumped by hand | `da4822f8` |
