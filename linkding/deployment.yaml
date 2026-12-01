@@ -27,7 +27,7 @@ spec:
                     operator: DoesNotExist
       containers:
         - name: linkding
-          image: 127.0.0.1:30500/linkding:1.46.2-patched
+          image: 127.0.0.1:30500/linkding:1.46.2-patched-20261201
           imagePullPolicy: IfNotPresent
           ports:
             - name: linkding

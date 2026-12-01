@@ -23,7 +23,18 @@
 # dist-upgrade of already-installed packages picks up every published security fix rather
 # than a hand-maintained package list. linkding itself (the Python/Django app) is unchanged
 # by this Dockerfile — only the OS package layer is patched.
+# Refreshed 2026-12-01 (task f9ccf86c-f72d-49cd-9458-eccacfc39c0f): Debian 13.6 point
+# release backlog (9 CRITICAL + 332 HIGH fixable) cleared by the same dist-upgrade. Build
+# with --no-cache, or Docker reuses the old apt layer and nothing changes. Upstream 1.47.0
+# ships the identical stale Debian layer and the same Python findings, so no rebase.
+# Also bumps four of the app venv's Python libs, patch/minor only, to clear both CRITICALs
+# and 10 of 14 HIGH: PyJWT 2.13.0->2.14.0 (used only by mozilla-django-oidc; OIDC is off
+# here), certifi (CA bundle data), Django 6.0.7->6.0.8 (patch), urllib3 2.7.0->2.8.0.
+# Deliberately NOT bumped (residual 4 HIGH): djangorestframework 3.16.1->3.18.2 (two minors,
+# linkding's REST API is built on it) and soupsieve 2.8.4->3.x/4.x (major). Left to upstream.
 FROM sissbruecker/linkding:1.46.2
 RUN apt-get update \
     && apt-get -y --only-upgrade dist-upgrade \
     && rm -rf /var/lib/apt/lists/*
+RUN /usr/local/bin/pip --python /etc/linkding/.venv/bin/python install --no-cache-dir --no-deps \
+        "PyJWT==2.14.0" "certifi==2026.10.18" "Django==6.0.8" "urllib3==2.8.0"
