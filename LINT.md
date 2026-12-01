@@ -47,6 +47,16 @@ automated update rather than by design. Every `CronJob.spec.jobTemplate.spec` (s
   only volumes are ConfigMaps/Secrets. A sub-daily CronJob that *does* mount an RWO PVC should
   keep 604800 and instead lengthen its schedule or fix the failure at the source.
 
+**Live half (added 2026-12-01): no Job object may outlive its CronJob's TTL.** The TTL is copied
+into each Job when it's created, so a Job created *before* its CronJob gained
+`ttlSecondsAfterFinished` never gets swept. Found live 2026-12-01:
+`default/syncthing-conflict-monitor-29752380`, a successful run from 2026-07-27, still present four
+months later with `ttlSecondsAfterFinished` unset. Deleted directly (a completed Job; its logs had no
+value). Check method: `kubectl get jobs -A -o json | jq -r '.items[] |
+select(.spec.ttlSecondsAfterFinished==null) | "\(.metadata.namespace)/\(.metadata.name)"'`. Expected
+hits: k3s's own `kube-system/helm-install-*` Jobs (k3s manages them, leave them). Anything owned by
+a CronJob of ours is a violation: delete it once it has finished.
+
 `successfulJobsHistoryLimit`/`failedJobsHistoryLimit` (k8s defaults: 3/1) are a different,
 complementary mechanism — they cap how many Job *objects* are kept, not when the underlying pod's
 resources (including PVC mounts) actually get released.
@@ -89,7 +99,10 @@ containers / 18 manifests**. `nfs-subdir-external-provisioner` was fixed (`aa2a9
 `monitoring/node-exporter.yaml` was deleted, and `system-upgrade-controller` is new (vendored in
 `system-upgrade/upstream/`, so its fix belongs in that directory's kustomize patches). Noted on `c6e594d0`.
 Re-checked 2026-11-15: same 20 / 18, no drift. The new `mg-reporting/` (2026-11-10) sets resources on both its
-worker and Postgres containers.
+worker and Postgres containers. Re-checked 2026-12-01 on the *rendered* output of every per-app Kustomization
+(`kubectl kustomize <spec.path>`, which also settles the patch-file caveat above): **19 containers / 17
+manifests**. `system-upgrade-controller` is no longer missing them. The apps added since (`allsky/`,
+`birdbox/`, `predbat/`, `home-energy/`) all set resources. `c6e594d0` still covers the rest.
 
 **No orphaned PVCs** (Bound, but no owning workload *and* no manifest reference anywhere in this
 repo). Audited repo-wide 2026-07-29: every Bound PVC was cross-checked against every manifest in
@@ -112,7 +125,8 @@ CR's own `volumeClaimTemplate` (not a StatefulSet this repo authors directly), s
 actively Bound to a `Running` pod. Before treating a no-owner, no-name-match PVC as orphaned,
 confirm no `Running` pod currently has it mounted (`kubectl get pod -A -o json` cross-referenced
 by volume claim name) — a live mount means "operator-managed", not "orphaned", regardless of what
-grep finds. Re-checked 2026-10-15, 2026-11-01 and 2026-11-15: only the two `resiliosync-*` PVCs flagged, `776f5af9` still open.
+grep finds. Re-checked 2026-10-15, 2026-11-01, 2026-11-15 and 2026-12-01: only the two `resiliosync-*` PVCs flagged, `776f5af9` still open.
+Grep only `*.yaml` for the name: this file itself names the two PVCs, so a whole-repo grep reports them as referenced.
 
 **Every `imagePullPolicy: Never` entry should have an explicit comment explaining why** it's on
 that pattern instead of the local registry (`registry/`, `127.0.0.1:30500`). Audited repo-wide
@@ -198,6 +212,9 @@ Re-checked 2026-11-15: still compliant (all four nodes `v1.36.5+k3s1`). The `sta
 `v1.37.2+k3s1`, and `v1.36.6+k3s1` was released 2026-11-03. It bundles Traefik 3.7.15 and klipper-helm/helm-controller
 v0.17.9, which addresses most of the bundled-image CVEs in `c2c2b99f` (noted there). Check the channel with
 `curl -s https://update.k3s.io/v1-release/channels | jq -r '.data[] | "\(.name) \(.latest)"'`.
+Re-checked 2026-12-01: still compliant, all four nodes and `k3s-upgrade/plans.yaml` on `v1.36.5+k3s1`. The channels
+are unchanged since 2026-11-15 (`v1.36` → `v1.36.6+k3s1`, `stable` → `v1.37.2+k3s1`), and the patch bump is still
+tracked on `c2c2b99f`.
 
 **Every app namespace should have an explicit answer on network segmentation, even if the answer
 is "not yet."** New rule 2026-09-15 (Phase 2 research pass). Check method: `git grep -l "kind:
@@ -213,7 +230,7 @@ of security-posture judgement call as Pod Security Admission above. Ticketed as 
 `eba39725` (untagged, human-review-only, `+cli.claude-code.k8s`) rather than adopted directly.
 Future audits: if this task is still open and still zero NetworkPolicies exist, note it in the
 report; if it's been closed but the gap is unaddressed, that's worth a fresh look. Re-checked
-2026-10-01, 2026-10-15, 2026-11-01 and 2026-11-15: still only Flux's three bootstrap policies, `eba39725` still open. No change.
+2026-10-01, 2026-10-15, 2026-11-01, 2026-11-15 and 2026-12-01: still only Flux's three bootstrap policies, `eba39725` still open. No change.
 
 **Every Deployment/StatefulSet/DaemonSet must include the soft worker-preference node affinity**
 from CLAUDE.md's Scheduling Constraints section (or, for a DaemonSet that must run on every node
@@ -304,7 +321,8 @@ violation is `mg-reporting/worker-deployment.yaml`'s `mg-reporting-worker` (adde
 worker-only Solid Queue supervisor with no HTTP port, the same shape as `opsimath-worker`, so both should get
 the same exec-style probe. Folded into `cb71bb32` (title and notes updated) rather than a new ticket. When
 adding any new worker-only Deployment, decide on its probe at creation time rather than leaving it for this
-rule to catch.
+rule to catch. Re-checked 2026-12-01 (rendered Kustomizations): same 17 / 16, no drift. `allsky/`, `birdbox/` and
+`predbat/` all set probes, and no exec probe anywhere has `timeoutSeconds` under 5.
 
 **No manifest may use a deprecated API version, and the live apiserver must report no
 deprecated-API traffic.** New rule 2026-10-01 (Phase 2 pass). Currently fully compliant, so it's
@@ -354,7 +372,9 @@ manifest uses `v1`, so it's compliant. The Gateway API deprecated versions are a
 Re-checked 2026-11-15: half 1 now shows only the `endpoints` v1 series (`removed_release` still empty). The
 notification v1beta3 series are gone. The gauge resets when the apiserver restarts, and master rebooted
 2026-11-12, so nothing has requested v1beta3 since then. The unidentified `WATCH` client noted above has
-stopped. Half 2 is unchanged and compliant.
+stopped. Half 2 is unchanged and compliant. Re-checked 2026-12-01: same. Half 1 shows only `endpoints` v1. In half 2,
+the deprecated versions are Flux `alerts`/`providers` v1beta3, which are served but unused because the repo is on `v1`,
+plus Gateway API alpha versions, all `served: false`.
 
 **No deployed image may use a floating/mutable tag.** New rule 2026-10-15 (closes `tm` task
 `c479debe`). Every `image:` in a tracked manifest, and every image tag set in HelmRelease
@@ -397,7 +417,9 @@ compliant, and stricter than a bare tag. Strip any `@sha256:…` suffix *before*
 the digest's hex is read as the tag and a naive scan flags these as false positives. Re-checked 2026-11-15: still
 only `mdns-repeater`/`ring-mqtt` `latest-patched` and `registry:2`, all ticketed as above. The tag values in
 HelmRelease `image.registry`/`repository`/`tag` blocks (grafana, k8s-sidecar, promtail, botkube, tailscale) are
-all versioned.
+all versioned. Re-checked 2026-12-01: still only those three (`f9bd4e02`, `6892ffca`, `092fd102`). Every
+`127.0.0.1:30500/` image in use (22, live pods + rendered manifests + HelmRelease values) returned 200 from the
+registry; every `patched_image` is deployed; every `$imagepolicy` marker has a policy and vice versa.
 
 The fix for a third-party image is to pin to the version tag whose digest matches what's
 currently running (compare `kubectl get pod … -o jsonpath='{..imageID}'` against the registry's
@@ -412,7 +434,9 @@ kube-prometheus-stack). It had been counted in the resources and probes rules si
 written, and it was the one affinity-rule hit this run. Deleted directly, it's in git history.
 Check method: walk `resources`/`patches`/`components` from each `kustomizations/*.yaml`
 `spec.path`, then diff against `git ls-files '*.yaml'`. Expected leftovers: `.sops.yaml` and
-`trivy/patched-images.yaml` (a `configMapGenerator` input, not a manifest). Inactive manifests
+`trivy/patched-images.yaml` (a `configMapGenerator` input, not a manifest), plus, since 2026-11-29,
+`.github/dependabot.yml` and `.github/workflows/*.yml` (GitHub config, not manifests). Re-checked
+2026-12-01: nothing else unreachable. Inactive manifests
 belong in `.gitignore` (GitOps Principle 5), not tracked.
 
 **Every `127.0.0.1:30500/...` image in use must actually exist in the registry.** New rule
@@ -452,7 +476,8 @@ certs on restart, but that doesn't update the Mac's copy. Check method: `kubectl
 --minify -o jsonpath='{.users[0].user.client-certificate-data}' | base64 -d | openssl x509 -noout
 -enddate`. Ticketed as `tm` task `9da1734f`. Re-checked 2026-11-15: 114 days left, compliant. k3s renewed
 `client-admin.crt` on master to 2027-11-12 at the 2026-11-12 reboot, so the stale Mac copy can be refreshed now
-(noted on `9da1734f`).
+(noted on `9da1734f`). Re-checked 2026-12-01: 98 days left (expires 2027-03-09), still compliant, but it crosses
+the 60-day line on 2027-01-08. `9da1734f` is still open: refresh the Mac copy before then.
 
 **The k3s cluster CAs must have more than 1 year left.** New rule 2026-11-15 (Phase 2 pass). k3s renews its leaf
 certs automatically, but never the CAs that sign them. Expired CAs take down every node, kubelet and kubeconfig at
@@ -507,6 +532,14 @@ battery's 02:00–05:00 cheap-charge window, rebooting Predbat's and HA's nodes 
 nothing checked new schedules against anything else running overnight. Extended 2026-11-29 to
 the agent maintenance window and the app jobs window, when agent upgrades moved to 22:00–01:00 and
 the night was split so upgrades can't land mid-way through an app's batch.
+
+Re-checked 2026-12-01 (first full Phase 1b): every live CronJob is in git, and every daily-or-rarer one is on
+Europe/London and in its window. Every app scheduler, aswarm cron pipeline and node cron/timer fits its window.
+SCHEDULE.md was stale on two rows, both fixed directly. mg-reporting's collectors moved into 02:00–03:55 that
+morning (mg-reporting `e1b80a9`), and cve-scanner's run time was now measured. One violation was ticketed:
+`cve-scanner` (Mon 07:00) has neither a hard limit nor a daytime reason above `schedule:` (`e319dcf9`). Check
+method for the app side: read `production:` in each `~/projects/<app>/config/recurring.yml` and compare it with
+the repo's last commit to that file. A change since the last audit is exactly what goes stale here.
 
 **Every `image:` line has exactly one update owner (SECURITY.md, "Who updates what").** Check
 every container and initContainer image in every manifest (HelmRelease `values` image overrides

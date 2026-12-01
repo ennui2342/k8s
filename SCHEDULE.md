@@ -137,6 +137,7 @@ run time where there's no limit.
 | 02:00–03:56 | mg-reporting collectors (Solid Queue) | `~/projects/mg-reporting/config/recurring.yml` | ~1 min each | First attempt 02:00–02:25 (six sources, five minutes apart), then retries every 30 minutes to 03:55, which do nothing once a source has been collected that day. Moved from hourly 06:20–21:55 on 2026-12-01 (mg-reporting #1); its `recurring_schedule_test.rb` keeps every run in 02:00–04:00 |
 | Mon 02:00 | isfdb-refresh (CronJob) | `isfdb/refresh-cronjob.yaml` | 1h | Weekly ISFDB reload. Dumps are dated Saturday, so Monday leaves a day's margin (was Sun 08:00 until 2026-11-29) |
 | Mon 02:15 | os-eol-scanner (CronJob) | `os-eol-scanner/cronjob.yaml` | 2 min | (was Mon 07:30) |
+| 02:00–03:55 | mg-reporting collectors (Solid Queue) | `~/projects/mg-reporting/config/recurring.yml` | ~1 min each | Six sources, first attempt 02:00–02:25, retried every 30 min until 03:55; each collected at most once a day. mg-reporting's `recurring_schedule_test.rb` keeps every run in the window (was hourly 06:20–21:55 until mg-reporting `e1b80a9`, 2026-12-01) |
 | 02:30 | competitor-keeper (aswarm) | `/Volumes/SSD/pipelines/competitor-keeper.yaml` | 2h | C&C briefing, emailed when done; the Monday edition also does the monthly checks (was 08:15) |
 | Mon 02:30 | syncthing-conflict-monitor (CronJob) | `syncthing/cronjob.yaml` | 1h (usually 15–35 min) | (was Mon 09:00) |
 | 02:30–04:50 | opsimath nightly batch (Solid Queue) | `~/projects/opsimath/config/recurring.yml` | ~ each job | line wants 02:30, known editions 02:40, wishlist 02:50, anchored refresh 03:30, decision sweep 03:45, mobile snapshot 03:55, eBay sweep 04:00 (~15 min), digest 04:30, cover warm-up 04:40 (~9 min). opsimath's `recurring_schedule_test.rb` keeps every nightly job starting inside 02:00–05:00 |
@@ -147,7 +148,12 @@ run time where there's no limit.
 | 04:30 | home-energy-monitor (CronJob) | `home-energy/cronjob.yaml` | 15 min | (was 06:15) |
 | **05:10–05:55** | **node maintenance window: reboots, if pending** | `node-provisioning/` timers | | |
 | ~06:00–07:00 | apt-daily-upgrade (node timer) | stock Ubuntu, every node | | Jittered. A kernel it installs reboots in the next night's slot |
+<<<<<<< Updated upstream
 | Mon 07:00 | cve-scanner (CronJob) | `trivy/trivy.yaml` | none yet | **Daytime, pending:** run time with the own-scan pass (added 2026-11-29) not yet measured, and it may not fit 02:00–05:00 alongside opsimath |
+=======
+| Mon 07:00 | cve-scanner (CronJob) | `trivy/trivy.yaml` | none yet (~20 min) | **Daytime, pending:** first run with the own-scan pass took 19m36s (2026-11-30). Its slot and a hard limit are tm `e319dcf9` |
+| weekdays 10:30, 12:30, 14:30 UTC | Dependabot auto-merge sweep (GitHub Actions) | each app repo's `.github/workflows/dependabot.yml` | | **Daytime by design:** merges deploy; the workflow merges only on weekdays 10:00–15:00 UK (the UTC cron is GitHub's only option). GitHub runs it unreliably: tm `5342d2e2` |
+>>>>>>> Stashed changes
 | 12:00 | allsky-expire (CronJob) | `allsky/expire-cronjob.yaml` | none | **Daytime by design:** the camera uploads all night, so night is when the images volume is busiest |
 | Sun 17:00 | light-cambridge-new-releases (aswarm) | `/Volumes/SSD/pipelines/light-cambridge-new-releases.yaml` | | **Daytime by design:** posts the week's new releases at The Light Cinema to Discord, timed to be read. (Doesn't touch the cluster) |
 | **16:00–19:00** | **peak: battery path protected** | | | |
