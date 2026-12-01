@@ -77,8 +77,9 @@ exempt. Nothing else is scattered through the night.
 - **Daytime, 06:00–22:00.** For human work, `#~deploy` tasks and Dependabot auto-merges
   (weekdays 10:00–15:00 only).
   - **A daily background job runs in the daytime only for a written reason**, recorded in the
-    batch schedule: it depends on business hours, or it must avoid something that's busy at
-    night.
+    batch schedule: it must avoid something that's busy at night, or its output is meant to
+    be seen at a particular time. Check the reason is real: mg-reporting's collectors were
+    exempted as "business hours" on 2026-11-29 without anyone checking, and weren't.
   - Everything else goes in the app jobs window.
 
 ## Rules for any scheduled job
@@ -96,7 +97,10 @@ exempt. Nothing else is scattered through the night.
   Where a job has no hard limit (an app's internal scheduler, such as Solid Queue), its start
   plus **twice** its usual run time must fit, and the usual run time goes in the batch schedule.
   **05:00–05:10 is buffer for overruns, never schedule time.**
-- **Exempt:** jobs that run hourly or more often and are harmless to miss once. Examples: the NAS
+- **Exempt:** jobs that run hourly or more often because the work is genuinely continuous
+  (monitoring, a live bridge, near-live processing, a product feature that's hourly by nature)
+  and is harmless to miss once. **A daily job split into hourly runs or retries is not exempt**:
+  it's a batch job and goes in the app jobs window. Examples: the NAS
   monitors, health-monitor, allsky-meteors, Solid Queue's hourly cleanups, opsimath's 15-minute
   catalogue report, FreshRSS's 30-minute feed refresh, the dictionary bot's hourly word (aswarm, 09:00–23:00). They run through every window and must
   tolerate a restart.
@@ -128,6 +132,7 @@ run time where there's no limit.
 | 22:00 (1st, 15th) | fleet-audit (aswarm) | `/Volumes/SSD/pipelines/fleet-audit.yaml` | 2.5h (prompt), 3h (pipeline) | Hygiene audit; fixes or tickets, including this file's drift |
 | 01:50 | Home Assistant solar-forecast snapshot | an HA automation (read by home-energy-monitor) | | **Out of place.** In the agent window and in the 01:00–02:00 clock-change hour. Move it into the app jobs window: tm `84e1abe8` |
 | **02:00–05:00** | **app jobs window (quiet): cheap charge + every overnight batch job** | | | |
+| 02:00–03:56 | mg-reporting collectors (Solid Queue) | `~/projects/mg-reporting/config/recurring.yml` | ~1 min each | First attempt 02:00–02:25 (six sources, five minutes apart), then retries every 30 minutes to 03:55, which do nothing once a source has been collected that day. Moved from hourly 06:20–21:55 on 2026-12-01 (mg-reporting #1); its `recurring_schedule_test.rb` keeps every run in 02:00–04:00 |
 | Mon 02:00 | isfdb-refresh (CronJob) | `isfdb/refresh-cronjob.yaml` | 1h | Weekly ISFDB reload. Dumps are dated Saturday, so Monday leaves a day's margin (was Sun 08:00 until 2026-11-29) |
 | Mon 02:15 | os-eol-scanner (CronJob) | `os-eol-scanner/cronjob.yaml` | 2 min | (was Mon 07:30) |
 | 02:30 | competitor-keeper (aswarm) | `/Volumes/SSD/pipelines/competitor-keeper.yaml` | 2h | C&C briefing, emailed when done; the Monday edition also does the monthly checks (was 08:15) |
@@ -141,7 +146,6 @@ run time where there's no limit.
 | **05:10–05:55** | **node maintenance window: reboots, if pending** | `node-provisioning/` timers | | |
 | ~06:00–07:00 | apt-daily-upgrade (node timer) | stock Ubuntu, every node | | Jittered. A kernel it installs reboots in the next night's slot |
 | Mon 07:00 | cve-scanner (CronJob) | `trivy/trivy.yaml` | none yet | **Daytime, pending:** run time with the own-scan pass (added 2026-11-29) not yet measured, and it may not fit 02:00–05:00 alongside opsimath |
-| 06:20–21:55 hourly | mg-reporting collectors (Solid Queue) | `~/projects/mg-reporting/config/recurring.yml` | | **Daytime by design:** they follow business hours |
 | 12:00 | allsky-expire (CronJob) | `allsky/expire-cronjob.yaml` | none | **Daytime by design:** the camera uploads all night, so night is when the images volume is busiest |
 | Sun 17:00 | light-cambridge-new-releases (aswarm) | `/Volumes/SSD/pipelines/light-cambridge-new-releases.yaml` | | **Daytime by design:** posts the week's new releases at The Light Cinema to Discord, timed to be read. (Doesn't touch the cluster) |
 | **16:00–19:00** | **peak: battery path protected** | | | |
