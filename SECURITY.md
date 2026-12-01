@@ -189,11 +189,7 @@ filing or posting, for testing changes against a real scan.
 | Gap | Task |
 |---|---|
 | Devices off the cluster have no patching or scanning: the indi-allsky camera Pi, the WeeWX Pi (192.168.0.220), the NAS (TerraMaster TOS), Frigate's containers on the Mac Studio, the birdbox camera, Ring/FoxESS/router firmware, microcontrollers | `3b13afca` |
-<<<<<<< Updated upstream
 | Dependabot patch/minor PRs now merge themselves in every app repo, but in allsky-meteors, indi-allsky-web and isfdb-adapter the gate is only a smoke test (the image builds and the code imports), since they have no unit tests. A 0.x library's "minor" bump can break an API and still pass a smoke test | `5342d2e2` |
-=======
-| App-repo Dependabot is on in every repo since 2026-12-01 (alerts, security updates, `dependabot.yml`, the weekday sweep). Left: allsky-meteors, indi-allsky-web and isfdb-adapter are gated by smoke tests only, a few majors wait for a person, and GitHub's scheduler hasn't been running the sweep on time | `5342d2e2` |
->>>>>>> Stashed changes
 | isfdb-adapter built by hand, so its Dependabot PRs never deploy | `48040ef7` |
 | indi-allsky-web never rebuilt (Pi coupling) | `bd73ad88` |
 | Most third-party image tags still bumped by hand | `da4822f8` |

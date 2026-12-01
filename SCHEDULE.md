@@ -148,12 +148,8 @@ run time where there's no limit.
 | 04:30 | home-energy-monitor (CronJob) | `home-energy/cronjob.yaml` | 15 min | (was 06:15) |
 | **05:10–05:55** | **node maintenance window: reboots, if pending** | `node-provisioning/` timers | | |
 | ~06:00–07:00 | apt-daily-upgrade (node timer) | stock Ubuntu, every node | | Jittered. A kernel it installs reboots in the next night's slot |
-<<<<<<< Updated upstream
-| Mon 07:00 | cve-scanner (CronJob) | `trivy/trivy.yaml` | none yet | **Daytime, pending:** run time with the own-scan pass (added 2026-11-29) not yet measured, and it may not fit 02:00–05:00 alongside opsimath |
-=======
 | Mon 07:00 | cve-scanner (CronJob) | `trivy/trivy.yaml` | none yet (~20 min) | **Daytime, pending:** first run with the own-scan pass took 19m36s (2026-11-30). Its slot and a hard limit are tm `e319dcf9` |
 | weekdays 10:30, 12:30, 14:30 UTC | Dependabot auto-merge sweep (GitHub Actions) | each app repo's `.github/workflows/dependabot.yml` | | **Daytime by design:** merges deploy; the workflow merges only on weekdays 10:00–15:00 UK (the UTC cron is GitHub's only option). GitHub runs it unreliably: tm `5342d2e2` |
->>>>>>> Stashed changes
 | 12:00 | allsky-expire (CronJob) | `allsky/expire-cronjob.yaml` | none | **Daytime by design:** the camera uploads all night, so night is when the images volume is busiest |
 | Sun 17:00 | light-cambridge-new-releases (aswarm) | `/Volumes/SSD/pipelines/light-cambridge-new-releases.yaml` | | **Daytime by design:** posts the week's new releases at The Light Cinema to Discord, timed to be read. (Doesn't touch the cluster) |
 | **16:00–19:00** | **peak: battery path protected** | | | |
