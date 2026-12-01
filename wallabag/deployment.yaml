@@ -27,9 +27,10 @@ spec:
                     operator: DoesNotExist
       containers:
         - name: wallabag
-          # Plain upstream again since 2026-11-25 (tm 38a8a4ab): 2.6.18+ is Alpine 3.24 + PHP 8.3
-          # with session.upload_progress off, which retired the local php84 fork.
-          image: wallabag/wallabag:2.6.19
+          # Local fork of wallabag/wallabag:2.6.19 since 2026-12-01 (tm 2b66e615): apk upgrade +
+          # twig 3.31 + symfony/cache, http-client 5.4.57. Recipe and revert criteria in
+          # trivy/patched-images/wallabag/Dockerfile and trivy/patched-images.yaml.
+          image: 127.0.0.1:30500/wallabag:2.6.19-patched-20261201
           imagePullPolicy: IfNotPresent
           args: ["wallabag"]
           ports:
