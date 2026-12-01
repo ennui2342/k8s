@@ -45,7 +45,7 @@ spec:
         runAsNonRoot: true
       containers:
         - name: watcher
-          image: ghcr.io/ennui2342/birdbox-watcher:1.20261201.6 # {"$imagepolicy": "flux-system:birdbox-watcher"}
+          image: ghcr.io/ennui2342/birdbox-watcher:1.20261201.7 # {"$imagepolicy": "flux-system:birdbox-watcher"}
           env:
             - name: BIRDBOX_SUB
               value: rtsp://192.168.0.100:8554/birdbox_sub
