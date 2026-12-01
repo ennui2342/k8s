@@ -45,7 +45,7 @@ spec:
             fsGroup: 10001
           containers:
             - name: meteors
-              image: ghcr.io/ennui2342/allsky-meteors:1.20261201.11 # {"$imagepolicy": "flux-system:allsky-meteors"}
+              image: ghcr.io/ennui2342/allsky-meteors:1.20261201.12 # {"$imagepolicy": "flux-system:allsky-meteors"}
               imagePullPolicy: IfNotPresent
               # Default args: the image's CMD is `run`.
               env:
