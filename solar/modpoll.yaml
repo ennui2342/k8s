@@ -27,9 +27,15 @@ spec:
                     operator: DoesNotExist
       containers:
         - name: modpoll
-          image: 127.0.0.1:30500/modpoll:1.6.0-patched
+          image: 127.0.0.1:30500/modpoll:1.6.0-patched-20261201
           imagePullPolicy: IfNotPresent
           command: ["modpoll", "--tcp=192.168.0.188", "-f", "/etc/modpoll.cfg", "--mqtt-host=mosquitto", "--mqtt-publish-topic-pattern", "solar/{{device_name}}", "--mqtt-version", "5.0"]
+          resources:
+            requests:
+              cpu: 50m
+              memory: 64Mi
+            limits:
+              memory: 192Mi
           volumeMounts:
           - name: modpoll-config-volume
             mountPath: /etc/modpoll.cfg

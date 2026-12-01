@@ -33,13 +33,13 @@
 
 - workload: default/Deployment/modpoll
   strategy: frozen-rebuild
-  patched_image: 127.0.0.1:30500/modpoll:1.6.0-patched
+  patched_image: 127.0.0.1:30500/modpoll:1.6.0-patched-20261201
   upstream_image: topmaker/modpoll:1.6.0
   build_recipe: trivy/patched-images/modpoll/Dockerfile
-  reason: "openssl/libpam CVEs in Debian 12 base; no newer modpoll upstream tag"
-  patched_date: "2026-05-19"
-  critical: 2
-  high: 8
+  reason: "Rebuilt 2026-12-01 (tm 90ede2bd, cve-scanner: 6 CRITICAL + 43 HIGH on the old 1.6.0-patched). Same-base Debian dist-upgrade (12.14 -> 12.15: gnutls 3.7.9-2+deb12u7, krb5 1.20.1-2+deb12u5, pam 1.5.2-6+deb12u3, pcre2 10.42-1+deb12u2, apt 2.6.2, openssl 3.0.22, 33 packages) plus, new this round, a Python step: Poetry 1.8.3 and its build-only toolchain (virtualenv, dulwich, cryptography, msgpack, cachecontrol, keyring, ...) are uninstalled, and requests' urllib3/certifi bumped to 2.8.0/2026.11.20 (pip check clean). modpoll runtime deps (paho-mqtt 2.1.0, pymodbus 3.9.2, prettytable, requests 2.32.5) and modpoll 1.6.0 itself untouched. Local trivy (aquasec/trivy:latest, --ignore-unfixed --severity CRITICAL,HIGH, arm64): patched 0 OS + 0 Python findings; residual before the Python step was 1 CRITICAL (certifi) + 24 HIGH (Python). Tag is now dated (was the floating 1.6.0-patched). Note: upstream now has 1.6.1/1.6.2 (2026-10/11, bugfix releases touching polling limits and MQTT queue handling) and 2.0.0 alphas; not adopted here (behaviour changes on the battery data path want a deliberate upgrade, tm task filed). Previous: 2026-05-19 openssl/libpam fork."
+  patched_date: "2026-12-01"
+  critical: 6
+  high: 43
 
 - workload: flux-system/Deployment/kustomize-controller
   strategy: frozen-rebuild
