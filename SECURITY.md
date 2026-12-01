@@ -189,7 +189,7 @@ filing or posting, for testing changes against a real scan.
 | Gap | Task |
 |---|---|
 | Devices off the cluster have no patching or scanning: the indi-allsky camera Pi, the WeeWX Pi (192.168.0.220), the NAS (TerraMaster TOS), Frigate's containers on the Mac Studio, the birdbox camera, Ring/FoxESS/router firmware, microcontrollers | `3b13afca` |
-| Dependabot missing from taskmgt, mg-reporting, home-energy, birdbox, allsky-meteors | `5342d2e2` |
+| Dependabot is on every app repo (alerts, security updates, weekly version updates; 2026-12-01), but nothing auto-merges outside opsimath, and taskmgt, birdbox, allsky-meteors and indi-allsky-web have no tests on pull requests to gate a merge on | `5342d2e2` |
 | isfdb-adapter built by hand, so its Dependabot PRs never deploy | `48040ef7` |
 | indi-allsky-web never rebuilt (Pi coupling) | `bd73ad88` |
 | Most third-party image tags still bumped by hand | `da4822f8` |
