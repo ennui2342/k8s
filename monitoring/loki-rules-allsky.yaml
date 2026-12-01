@@ -294,3 +294,22 @@ data:
                 The camera Pi's hotspot restarted more than 3 times in the last hour. The
                 Wi-Fi chip may be struggling to run the client link and the hotspot
                 together; check {host="indi-allsky", app=~"allsky-ap|hostapd|kernel"}.
+          # ---- allsky-meteors CronJob (cluster pod logs via promtail) ------
+          - alert: AllskyMeteorsCelestrakStale
+            # tm 4bc0231f. The scorer (image >= 1.20261130.7) logs an ERROR with
+            # "CELESTRAK_STALE:" on every 10-min run once there's been no good
+            # Celestrak TLE download for 48 h (or 24 h with none ever); before
+            # that, failures are WARNINGs retried every 3 h.
+            expr: |
+              sum(count_over_time({namespace="allsky", container="meteors"} |= "CELESTRAK_STALE" [30m])) > 0
+            labels:
+              severity: warning
+              namespace: allsky
+            annotations:
+              summary: "Meteor scorer: no satellite data from Celestrak for over a day"
+              description: >-
+                Meteor scorer has had no satellite data from Celestrak for over a day;
+                satellite trails won't be identified by name (they're still mostly caught
+                as moving). Usually clears by itself. If not, check the latest
+                CELESTRAK_STALE log line for the HTTP status:
+                {namespace="allsky", container="meteors"} |= "CELESTRAK_STALE".
