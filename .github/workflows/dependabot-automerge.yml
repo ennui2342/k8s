@@ -1,7 +1,9 @@
 name: Dependabot auto-merge
 
 # Patch and minor image bumps from Dependabot (.github/dependabot.yml) merge
-# themselves, and Flux rolls them out within minutes. Majors wait for a human.
+# themselves, and Flux rolls them out within minutes. Majors wait for a human, and
+# are announced in #homelab when their PR opens (SECURITY_DISCORD_WEBHOOK, a
+# Dependabot secret), so the changelog can be read first.
 #
 # Merges only on weekdays 10:00-15:00 Europe/London, so the rollout stays clear
 # of the battery's protected windows (02:00-05:00, 16:00-19:00) and the
@@ -29,6 +31,32 @@ jobs:
         uses: dependabot/fetch-metadata@v3
         with:
           github-token: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Announce a major update in #homelab
+        if: steps.meta.outputs.update-type == 'version-update:semver-major' && github.event.action == 'opened'
+        env:
+          WEBHOOK: ${{ secrets.SECURITY_DISCORD_WEBHOOK }}
+          REPO: ${{ github.repository }}
+          DEPS: ${{ steps.meta.outputs.dependency-names }}
+          FROM: ${{ steps.meta.outputs.previous-version }}
+          TO: ${{ steps.meta.outputs.new-version }}
+          PR_URL: ${{ github.event.pull_request.html_url }}
+          PR_NUM: ${{ github.event.pull_request.number }}
+        run: |
+          if [ -z "$WEBHOOK" ]; then echo "SECURITY_DISCORD_WEBHOOK not set: skipping"; exit 0; fi
+          payload=$(jq -n --arg repo "$REPO" --arg deps "$DEPS" --arg from "$FROM" --arg to "$TO" \
+            --arg url "$PR_URL" --arg num "$PR_NUM" '{
+              username: "Dependabot",
+              embeds: [{
+                title: ("⬆️ Major update proposed: " + $repo),
+                description: ("**" + $deps + "** " + $from + " → " + $to + "\n" +
+                  "Not merged automatically: check the changelog for breaking changes, then merge or close it. " +
+                  "[PR #" + $num + "](" + $url + ")"),
+                color: 15105570,
+                footer: { text: $repo }
+              }]
+            }')
+          curl -sf -X POST -H "Content-Type: application/json" -d "$payload" "$WEBHOOK"
 
       - name: Merge patch/minor updates in safe hours
         if: contains(fromJSON('["version-update:semver-patch","version-update:semver-minor"]'), steps.meta.outputs.update-type)
