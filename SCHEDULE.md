@@ -48,6 +48,8 @@ exempt. Nothing else is scattered through the night.
 - **Agent maintenance, 22:00–02:00.** The agent-orchestrator dispatches upgrade and health
   specialists on every 30-minute tick from 22:00 to 01:00, one task per tick. They may roll out,
   restart and rebuild anything, battery-path work included, since the battery is idle.
+  - The window is theirs alone: deploys may only start 06:00–19:00, so a 3-hour deploy can't
+    spill into it (two did on 2026-11-30, and no upgrade ran that night).
   - Work must be finished by 02:00. A specialist's deadline is the earlier of its 3-hour limit
     and 01:55. One that can't roll a change out and verify it by then leaves it for the next
     night.
@@ -74,8 +76,8 @@ exempt. Nothing else is scattered through the night.
   - **No planned disruption to `home-assistant` (HA, Predbat, ring-mqtt), `default/mosquitto`
     or `default/modpoll`, or to the nodes they run on.**
   - Other apps are unaffected.
-- **Daytime, 06:00–22:00.** For human work, `#~deploy` tasks and Dependabot auto-merges
-  (weekdays 10:00–15:00 only).
+- **Daytime, 06:00–22:00.** For human work, `#~deploy` tasks (which may start 06:00–19:00) and
+  Dependabot auto-merges (weekdays 10:00–15:00 only).
   - **A daily background job runs in the daytime only for a written reason**, recorded in the
     batch schedule: it must avoid something that's busy at night, or its output is meant to
     be seen at a particular time. Check the reason is real: mg-reporting's collectors were
@@ -127,7 +129,7 @@ run time where there's no limit.
 
 | When (UK) | Job | Defined in | Limit | Notes |
 |---|---|---|---|---|
-| every 30 min | agent-orchestrator (aswarm) | `/Volumes/SSD/pipelines/agent-orchestrator.yaml` | 4h per tick; specialists 01:55 | `#~deploy` tasks on any tick outside the app jobs window; upgrade/health only on the 22:00–01:00 ticks |
+| every 30 min | agent-orchestrator (aswarm) | `/Volumes/SSD/pipelines/agent-orchestrator.yaml` | 4h per tick; specialists 3h, and 01:55 at night | One tick at a time (late ticks queue). `#~deploy` tasks may start 06:00–19:00 only; upgrade/health may start 22:00–01:10 only (a range, since ticks start late). Changed 2026-12-01 after two evening deploys used up the whole agent window |
 | **22:00–02:00** | **agent maintenance window** | | | |
 | 22:00 (1st, 15th) | fleet-audit (aswarm) | `/Volumes/SSD/pipelines/fleet-audit.yaml` | 2.5h (prompt), 3h (pipeline) | Hygiene audit; fixes or tickets, including this file's drift |
 | 01:50 | Home Assistant solar-forecast snapshot | an HA automation (read by home-energy-monitor) | | **Out of place.** In the agent window and in the 01:00–02:00 clock-change hour. Move it into the app jobs window: tm `84e1abe8` |
