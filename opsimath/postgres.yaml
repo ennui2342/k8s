@@ -38,13 +38,11 @@ spec:
                     operator: DoesNotExist
       containers:
         - name: postgres
-          # Locally patched fork — postgres:18.6-trixie (rebased from postgres:18,
-          # which had resolved to 18.4-1.pgdg13+1) plus an apt upgrade closing
-          # CVE-2026-53615 (libblkid integer overflow, HIGH), which upstream's
-          # 18.6-trixie tag doesn't yet include even though the fix is already
-          # published to trixie-security. See trivy/patched-images.yaml and
-          # trivy/patched-images/postgres/Dockerfile.
-          image: 127.0.0.1:30500/postgres:18.6-trixie-patched
+          # Locally patched fork — upstream postgres:18.7-trixie plus an apt
+          # upgrade picking up trixie-security fixes the upstream tag was baked
+          # before (zstd/libzstd1 as of 2026-12-02). See
+          # trivy/patched-images.yaml and trivy/patched-images/postgres/Dockerfile.
+          image: 127.0.0.1:30500/postgres:18.7-trixie-patched-20261202
           imagePullPolicy: IfNotPresent
           ports:
             - containerPort: 5432

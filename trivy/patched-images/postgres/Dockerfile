@@ -1,3 +1,11 @@
+# Rebased 2026-12-02 onto postgres:18.7-trixie (tm 0566980a). The 18.6 fork
+# had drifted to 4 CRITICAL + 55 HIGH fixable Debian 13.6 CVEs; plain
+# 18.7-trixie (Debian 13.8) still ships zstd/libzstd1 1.5.7+dfsg-1 (2 HIGH,
+# CVE-2026-124851, fixed in trixie-security), so the apt upgrade below is still
+# needed. After it the Debian layer scans 0 CRITICAL / 0 HIGH. 18.6 -> 18.7
+# release notes reviewed: no dump/restore; see trivy/patched-images.yaml.
+#
+# --- history ---
 # Rebased 2026-08-19 onto upstream postgres:18.6-trixie (was postgres:18, which
 # had resolved to Docker Hub's 18.4-1.pgdg13+1 build as last pulled) — tm task
 # b54084fa. Resolves 1 HIGH fixable CVE:
@@ -32,7 +40,7 @@
 # Pure OS-package patch-level bump plus a postgres bugfix/security point
 # release, no config or schema changes needed; dump/restore not required for
 # an 18.x-line upgrade.
-FROM postgres:18.6-trixie
+FROM postgres:18.7-trixie
 RUN apt-get update \
     && apt-get upgrade -y \
     && rm -rf /var/lib/apt/lists/*
