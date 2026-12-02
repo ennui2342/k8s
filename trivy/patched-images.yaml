@@ -81,15 +81,15 @@
   critical: 1
   high: 60
 
-- workload: "default/StatefulSet/web (nginx container)"
+- workload: "default/StatefulSet/web (nginx container), allsky/Deployment/allsky-web (nginx sidecar)"
   strategy: frozen-rebuild
-  patched_image: 127.0.0.1:30500/nginx:1.31.3-trixie-patched
-  upstream_image: nginx:1.31.3-trixie
+  patched_image: 127.0.0.1:30500/nginx:1.31.10-trixie-patched-20261202
+  upstream_image: nginx:1.31.10-trixie
   build_recipe: trivy/patched-images/nginx/Dockerfile
-  reason: "9 HIGH libaom/libheif CVEs (CVE-2026-56208, CVE-2026-56209, CVE-2026-56210, CVE-2026-56211, CVE-2025-68431, CVE-2026-32740, CVE-2026-32741, CVE-2026-32882, CVE-2026-47178) in the Debian 13.6 (trixie) base of nginx:1.31.3-trixie — this is already the newest tag on the 1.31.x line (Docker Hub last rebuilt 2026-08-05, digest unchanged since), and the fixed package versions (libaom3 3.12.1-1+deb13u1, libheif1/libheif-plugin-dav1d/libheif-plugin-libde265 1.19.8-1+deb13u1) were only published to the trixie-security apt repo after that rebuild, so no newer upstream tag exists yet to pick them up. A same-base apt dist-upgrade resolves all 9 — verified directly via dpkg version comparison inside the built image (libaom3 and all three libheif packages now report the exact +deb13u1 fixed version strings from the originating CVE task). nginx itself is unchanged, pure OS-package patch-level bump; libaom/libheif are unused transitive base-image packages, not nginx runtime dependencies in this deployment's config, so no behavior change. patched_image pushed straight to the local registry (never used the old ghcr.io/*-patched + imagePullPolicy: Never pattern)."
-  patched_date: "2026-08-14"
-  critical: 0
-  high: 9
+  reason: "Rebased 2026-12-02 (cve-scanner tm 4a9e8613) from nginx:1.31.3-trixie onto nginx:1.31.10-trixie. The August 1.31.3 fork had drifted to 4 CRITICAL + 51 HIGH fixable Debian 13.6 OS-package CVEs (apt, util-linux, curl, gzip, brotli, ...). Plain 1.31.10-trixie (Docker Hub rebuild 2026-11-24) predates several trixie-security updates, so the same dist-upgrade recipe is still needed; the rebuilt image (--no-cache --pull, Debian 13.8) scans 0 CRITICAL + 0 HIGH fixable (trivy 0.76.2, arm64, --ignore-unfixed). The rebase also takes 16 nginx security fixes from 1.31.6/7/9/10 (incl. alias/try_files buffer overflows CVE-2026-15176/CVE-2026-125283, relevant to the allsky sidecar). Changelog 1.31.4-1.31.10 behaviour changes (Host/:authority always sent to backends, colon-less header lines and oversized chunked framing rejected, working_directory relative to prefix, RFC 9218 HTTP/2 priorities, QUIC transport params ignored) checked against allsky/configmap.yaml and website/configmap.yaml (plain HTTP :80, proxy_pass/fastcgi_pass, no HTTP/2/3, SSL, grpc or working_directory): none apply; nginx -t passes on both live configs. Tag is now date-suffixed (was the floating 1.31.3-trixie-patched). Earlier history: forked 2026-08-14 (task bbfe45a5) on 1.31.3-trixie for 9 HIGH libaom/libheif CVEs. Revert to plain upstream once a newer nginx:*-trixie tag scans clean."
+  patched_date: "2026-12-02"
+  critical: 4
+  high: 51
 
 - workload: linkding/Deployment/linkding
   strategy: frozen-rebuild

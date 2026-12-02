@@ -110,7 +110,7 @@ spec:
             limits:
               memory: 1Gi
         - name: nginx
-          image: 127.0.0.1:30500/nginx:1.31.3-trixie-patched
+          image: 127.0.0.1:30500/nginx:1.31.10-trixie-patched-20261202
           imagePullPolicy: IfNotPresent
           ports:
             - containerPort: 80
