@@ -1,8 +1,11 @@
-# Best-effort reconstruction of the 2026-05-22 patch (commit 2f47372).
-# Resolves 1 CRITICAL + 7 HIGH CVEs: openssl 3.5.5-r0->3.5.6-r0, musl
-# 1.2.5-r21->r23, nghttp2 1.68.0-r0->1.69.0-r0, zlib 1.3.1-r2->1.3.2-r0.
-# NOTE: verify the base image's original USER (`docker inspect --format '{{.Config.User}}'`)
-# and restore it after the upgrade — omitted here since it wasn't recorded at patch time.
-FROM tsightler/ring-mqtt:latest
+# ring-mqtt fork: upstream tsightler/ring-mqtt pinned to a real release (was the
+# floating :latest until 2026-12-02, tm 6892ffca), plus an Alpine package upgrade
+# for OS CVEs upstream hasn't picked up (5.9.3 was published 2026-03-09 on
+# Alpine 3.23 and not rebuilt since).
+# Upstream's Config.User is empty (root); the container runs as root under s6,
+# so no USER needs restoring after the upgrade.
+# Build (arm64, the nodes are Pi 4s):
+#   docker build --pull --platform linux/arm64 -t 192.168.0.8:30500/ring-mqtt:5.9.3-patched-YYYYMMDD trivy/patched-images/ring-mqtt/
+FROM tsightler/ring-mqtt:5.9.3
 USER root
 RUN apk update && apk upgrade --no-cache

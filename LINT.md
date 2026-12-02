@@ -420,6 +420,8 @@ HelmRelease `image.registry`/`repository`/`tag` blocks (grafana, k8s-sidecar, pr
 all versioned. Re-checked 2026-12-01: still only those three (`f9bd4e02`, `6892ffca`, `092fd102`). Every
 `127.0.0.1:30500/` image in use (22, live pods + rendered manifests + HelmRelease values) returned 200 from the
 registry; every `patched_image` is deployed; every `$imagepolicy` marker has a policy and vice versa.
+2026-12-02: `ring-mqtt` pinned to `5.9.3-patched-20261202` on upstream `5.9.3` (tm `b7ee3bd6`, closes `6892ffca`);
+`mdns-repeater` `latest-patched` and `registry:2` remain.
 
 The fix for a third-party image is to pin to the version tag whose digest matches what's
 currently running (compare `kubectl get pod … -o jsonpath='{..imageID}'` against the registry's

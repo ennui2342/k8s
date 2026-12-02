@@ -73,13 +73,13 @@
 
 - workload: home-assistant/Deployment/ring-mqtt
   strategy: frozen-rebuild
-  patched_image: 127.0.0.1:30500/ring-mqtt:latest-patched
-  upstream_image: tsightler/ring-mqtt:latest
+  patched_image: 127.0.0.1:30500/ring-mqtt:5.9.3-patched-20261202
+  upstream_image: tsightler/ring-mqtt:5.9.3
   build_recipe: trivy/patched-images/ring-mqtt/Dockerfile
-  reason: "openssl/musl/nghttp2/zlib CVEs in Alpine base"
-  patched_date: "2026-05-22"
+  reason: "Alpine base CVEs (brotli, c-ares, curl, openssl, musl, zlib, ...). Rebuilt 2026-12-02 (tm b7ee3bd6) and pinned: the fork was latest-patched on tsightler/ring-mqtt:latest until then (tm 6892ffca); the running app was already 5.9.3 (package.json), upstream's newest release (2026-03-09, not rebuilt since), so no app version change. apk upgrade takes the base Alpine 3.23 to 3.23.8 packages (brotli-libs 1.2.1-r0, c-ares 1.34.9-r0, curl 8.23.0-r0, libssl3 3.5.10-r0, musl 1.2.5-r24, zlib 1.4-r0). Local trivy (aquasec/trivy:latest, --ignore-unfixed) scan: os-pkgs 1 CRITICAL + 60 HIGH on the old latest-patched -> 0 + 0 on this build. Residual 8 CRITICAL + 114 HIGH are Node.js lang-pkgs, unchanged by the rebuild: 4 CRITICAL + 50 HIGH in the app's own node_modules (/app/ring-mqtt, fixed only by a ring-mqtt release) and 4 CRITICAL + 64 HIGH in the npm CLI bundled with the base image (/usr/local/lib/node_modules/npm), out of scope for an apk-upgrade fork."
+  patched_date: "2026-12-02"
   critical: 1
-  high: 7
+  high: 60
 
 - workload: "default/StatefulSet/web (nginx container)"
   strategy: frozen-rebuild
