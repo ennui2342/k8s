@@ -194,7 +194,7 @@ filing or posting, for testing changes against a real scan.
 | indi-allsky-web never rebuilt (Pi coupling) | `bd73ad88` |
 | Most third-party image tags still bumped by hand | `da4822f8` |
 | Forks rebuilt by hand | `cf6afaff` |
-| A fork whose remaining CVEs are in the app's own vendored libraries or Go binaries (wallabag 2.6's Symfony 4.4 line, the kustomize-controller and tailscale Go residuals) is re-filed every week as "rebuild it", which can't help | `92ecf634` (wallabag's real fix, the 2.7 upgrade: `a9e71dfc`) |
+| A fork whose remaining CVEs are in the app's own vendored libraries or Go binaries (wallabag 2.6's Symfony 4.4 line, the kustomize-controller and tailscale Go residuals, botkube's agent binary on a dead upstream) is re-filed every week as "rebuild it", which can't help | `92ecf634` (wallabag's real fix, the 2.7 upgrade: `a9e71dfc`; botkube: `d902aaf8`) |
 | Flux reports an app deployed once applied, even if it then crash-loops (every Kustomization is `wait: false`) | `7c0c5922` |
 
 ## Adding a new app
