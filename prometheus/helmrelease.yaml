@@ -191,6 +191,19 @@ spec:
     # --- Prometheus ---
     prometheus:
       prometheusSpec:
+        # Image pinned past the chart's default (70.10.x ships v3.3.0, 2 CRITICAL
+        # + 49 HIGH fixable Go-module CVEs; tm 8514cdae, 2026-12-03). Same major,
+        # plain upstream tag; the chart also derives the Prometheus CR's
+        # `version` from this tag. v3.5.5 (the 3.5 LTS line) still had 62 HIGH,
+        # v3.16.0 has 1 (golang.org/x/net CVE-2026-78661, no newer release yet).
+        # Changelog 3.3->3.16 reviewed: no removed flags/config this operator
+        # (v0.81) passes; the 3.10 distroless UID change only affects the
+        # -distroless tag, and the pod's securityContext (uid 1000/fsGroup 2000)
+        # overrides the image user anyway. Moves by hand / #~upgrade until the
+        # chart range is moved (tm 1b232a78); drop this override then if the
+        # chart's own default is newer.
+        image:
+          tag: v3.16.0
         retention: 31d
         affinity:
           nodeAffinity:
