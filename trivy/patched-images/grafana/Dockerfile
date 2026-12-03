@@ -25,6 +25,13 @@
 # binaries) — all Go module/stdlib deps baked into the grafana/grafana-cli/
 # grafana-server binaries, not Alpine OS packages, out of scope for this
 # apk-upgrade patch strategy.
+# Rebuilt 2026-12-03 (tm 41e1337c) as 127.0.0.1:30500/grafana:11.6.16-patched-20261203
+# (dated tag; the old 11.6.16-patched tag was mutable). Same recipe, built
+# --pull --no-cache so apk picks up current Alpine 3.24 fixes: brotli-libs
+# 1.2.1-r0 (CVE-2026-111497 CRITICAL), curl 8.23.0-r0, libcrypto3 3.5.10-r0,
+# musl 1.2.6-r3, zlib 1.4-r0. Residual is now 1 CRITICAL + 32 HIGH, all Go
+# deps in the grafana binaries (see patched-images.yaml); grafana 12+ is tm
+# 62dc36a1.
 FROM grafana/grafana:11.6.16
 USER root
 RUN apk update && apk upgrade --no-cache

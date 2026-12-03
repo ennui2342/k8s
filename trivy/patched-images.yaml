@@ -133,13 +133,13 @@
 
 - workload: monitoring/Deployment/kube-prometheus-stack-grafana
   strategy: frozen-rebuild
-  patched_image: 127.0.0.1:30500/grafana:11.6.16-patched
+  patched_image: 127.0.0.1:30500/grafana:11.6.16-patched-20261203
   upstream_image: grafana/grafana:11.6.16
   build_recipe: trivy/patched-images/grafana/Dockerfile
-  reason: "c-ares/curl CVEs (9 HIGH: CVE-2026-33630, CVE-2026-11352, CVE-2026-11586, CVE-2026-12064, CVE-2026-8286, CVE-2026-8458, CVE-2026-8925, CVE-2026-8927, CVE-2026-9547) in Alpine 3.24.1 base; 11.6.16 is the newest tag on the 11.6.x line (upstream has moved to 12.x/13.x, a major-version jump out of scope for a routine CVE pass — see tm task for the tracked follow-up). Fixes for both packages were already published in the same Alpine 3.24 repos (c-ares 1.34.8-r0, curl/libcurl 8.21.0-r0), so a same-base apk upgrade resolves all 9 without any grafana version change. Verified via local trivy 0.73.0 scan: alpine/os-pkgs layer 0 CRITICAL + 0 HIGH after patch."
-  patched_date: "2026-08-12"
-  critical: 0
-  high: 9
+  reason: "Rebuilt 2026-12-03 (tm 41e1337c): the 2026-08-12 fork had drifted to 2 CRITICAL + 36 HIGH (brotli-libs CVE-2026-111497, curl, openssl, musl, zlib in the Alpine layer, plus Go deps in the grafana binaries). 11.6.16 is still the newest 11.6.x tag (Docker Hub, checked 2026-12-03); 12.x is the major jump tracked in tm 62dc36a1. Same Dockerfile, --no-cache rebuild with a dated tag (the old tag was mutable): Alpine 3.24.4 packages, brotli-libs 1.2.1-r0, curl/libcurl 8.23.0-r0, libcrypto3 3.5.10-r0, musl 1.2.6-r3, zlib 1.4-r0, c-ares 1.34.9-r0; grafana --version still 11.6.16. trivy (aquasec/trivy:latest, --ignore-unfixed): alpine os-pkgs 0 CRITICAL + 0 HIGH. Residual 1 CRITICAL (kin-openapi GHSA-r277-6w6q-xmqw) + 32 HIGH unique are Go module/stdlib deps in the grafana/grafana-cli/grafana-server binaries (thrift, kin-openapi, go-jose, grafana/grafana, tempo, klauspost/compress, prometheus, x/crypto, x/net, x/text, grpc, stdlib), only fixed by moving to grafana 12+. Original 2026-08-12 reason: c-ares/curl CVEs (9 HIGH: CVE-2026-33630, CVE-2026-11352, CVE-2026-11586, CVE-2026-12064, CVE-2026-8286, CVE-2026-8458, CVE-2026-8925, CVE-2026-8927, CVE-2026-9547) in Alpine 3.24.1 base; 11.6.16 is the newest tag on the 11.6.x line (upstream has moved to 12.x/13.x, a major-version jump out of scope for a routine CVE pass — see tm task for the tracked follow-up). Fixes for both packages were already published in the same Alpine 3.24 repos (c-ares 1.34.8-r0, curl/libcurl 8.21.0-r0), so a same-base apk upgrade resolves all 9 without any grafana version change. Verified via local trivy 0.73.0 scan: alpine/os-pkgs layer 0 CRITICAL + 0 HIGH after patch."
+  patched_date: "2026-12-03"
+  critical: 2
+  high: 36
 
 # Also deployed by mg-reporting/StatefulSet/mg-reporting-db and birdbox/StatefulSet/birdbox-db (same image string,
 # so they are covered by this one entry). Bump all three manifests together on a rebase.
