@@ -383,9 +383,9 @@ together (as they did at the exact spike moment). `health-monitor`'s original "l
 pattern (apk update/upgrade every run, to dodge a static image going stale on CVEs) predates the
 reconcile-scanner mechanism above and made sense before it existed — it no longer does, since a
 static image now gets caught and flagged like any other image if it accumulates CVEs. Use
-`127.0.0.1:30500/k8s-toolbox:1.36.5-20261024` (source: `k8s-toolbox/Dockerfile` — `alpine/k8s`
-base, `apk update && apk upgrade` for current OS packages, plus `openssh-client curl jq python3
-py3-yaml`) for any new lightweight CronJob needing these tools; extend that Dockerfile rather than
+`127.0.0.1:30500/k8s-toolbox:1.36.7-20261203` (source: `k8s-toolbox/Dockerfile` — `alpine/k8s`
+base (a newer patch of the k3s minor is fine), `apk update && apk upgrade` for current OS packages, plus `openssh-client curl jq python3
+py3-yaml`, with alpine/k8s's unused helm/aws/eksctl/kustomize/krew/pip toolchain stripped, since that carried almost all its CVEs) for any new lightweight CronJob needing these tools; extend that Dockerfile rather than
 reaching for `apk add` in a `command:` block. Rebuild + repush with a new date-suffixed tag (same
 `kubectl-version-YYYYMMDD` pattern) whenever the weekly CVE scan flags this image or the k3s
 version bumps.
