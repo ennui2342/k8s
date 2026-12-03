@@ -1,3 +1,11 @@
+# Rebuilt 2026-12-03 (tm 5e87e315, cve-scanner): the 20261110 build had
+# drifted to 1 CRITICAL + 60 HIGH fixable Alpine os-pkg CVEs (git, krb5-libs,
+# ...). Same recipe, FROM now pinned to the patch tag 2026.11.3 (was the
+# floating 2026.11, which upstream moves on every patch release) so the build
+# is reproducible. 2026.11.1 -> 2026.11.3 is bugfix-only (GitHub release
+# notes): MQTT reload/unsubscribe fixes, webostv/tasmota/tuya/go2rtc fixes,
+# modbus-connection 4.12.8, input_text.set_value pattern check (no input_text
+# patterns in /config), frontend 20261028.8. No breaking changes.
 # Rebased 2026-11-10 onto upstream 2026.11 (was 2026.10; task 348ef1bf,
 # reconcile-scanner: plain 2026.11 scans at 1 CRITICAL + 42 HIGH vs
 # 2026.10's 8 CRITICAL + 121 HIGH — better but not clean). apk upgrade closes
@@ -34,6 +42,6 @@
 # and patched-images.yaml's reason field for the 2026.9->2026.10 review.
 # NOTE: base image's Config.User is empty (defaults to root), so `USER root`
 # below is a no-op but kept for parity with the established recipe pattern.
-FROM homeassistant/home-assistant:2026.11
+FROM homeassistant/home-assistant:2026.11.3
 USER root
 RUN apk update && apk upgrade --no-cache
