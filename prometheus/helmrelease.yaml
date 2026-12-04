@@ -399,6 +399,31 @@ spec:
                   - key: node-role.kubernetes.io/control-plane
                     operator: DoesNotExist
 
+    # --- Prometheus Operator ---
+    prometheusOperator:
+      prometheusConfigReloader:
+        image:
+          # Pinned past the chart's default (70.10.x ships v0.81.0, 1 CRITICAL
+          # + 45 HIGH fixable Go-module CVEs; tm 80fce9ca, 2026-12-04). This is
+          # the config-reloader sidecar/init container the operator injects into
+          # the Prometheus and Alertmanager pods (the operator itself stays on
+          # the chart's v0.81.0). v0.95.2 scans clean (0 CRITICAL/HIGH fixable).
+          # Its --help flag set is identical to v0.81.0's, so every flag
+          # operator v0.81 passes (--listen-address, --reload-url,
+          # --config-file, --config-envsubst-file, --watched-dir,
+          # --watch-interval, --web-config-file) is still accepted. Moves by
+          # hand / #~upgrade until the chart range is moved (tm 1b232a78); drop
+          # this override then if the chart's own default is newer.
+          tag: v0.95.2
+      affinity:
+        nodeAffinity:
+          preferredDuringSchedulingIgnoredDuringExecution:
+            - weight: 100
+              preference:
+                matchExpressions:
+                  - key: node-role.kubernetes.io/control-plane
+                    operator: DoesNotExist
+
     # --- kube-state-metrics ---
     kube-state-metrics:
       collectors:
