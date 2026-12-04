@@ -386,6 +386,17 @@ spec:
     # --- node-exporter ---
     # Must run on all nodes including master to collect control-plane metrics
     prometheus-node-exporter:
+      # Image pinned past the chart's default (70.10.x ships v1.9.1, 1 CRITICAL
+      # + 46 HIGH fixable Go-module CVEs; tm 9e38c35e, 2026-12-04). Plain
+      # upstream tag; v1.13.1 scans clean (0 CRITICAL/HIGH fixable). Changelog
+      # 1.9->1.13 reviewed: node_cpu_frequency_hertz changed in 1.10 and was
+      # reverted in 1.13 (net unchanged), mdadm reads sysfs (same metric names),
+      # nvme_namespace_capacity_bytes deprecated and edac/netstat reworked; no
+      # rule, dashboard or script here uses those. Moves by hand / #~upgrade
+      # until the chart range is moved (tm 1b232a78); drop this override then
+      # if the chart's default is newer.
+      image:
+        tag: v1.13.1
       tolerations:
         - key: node-role.kubernetes.io/control-plane
           operator: Exists
