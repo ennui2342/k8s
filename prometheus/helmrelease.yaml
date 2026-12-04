@@ -247,6 +247,20 @@ spec:
     # --- Alertmanager ---
     alertmanager:
       alertmanagerSpec:
+        # Image pinned past the chart's default (70.10.x ships v0.28.1, 1 CRITICAL
+        # + 46 HIGH fixable Go-module CVEs; tm 6a80ff3e, 2026-12-04). Plain
+        # upstream tag; the chart derives the Alertmanager CR's `version` from
+        # it. v0.35.1 has 1 HIGH left (golang.org/x/net CVE-2026-78661, same as
+        # Prometheus, no newer release yet). Changelog 0.28->0.35 reviewed: the
+        # removed --enable-feature flags (auto-gomaxprocs/auto-gomemlimit),
+        # eventrecorder and clientError-metric changes aren't used here; 0.34.2
+        # drops CORS headers by default, irrelevant to the server-side callers
+        # (health-monitor, Grafana). amtool 0.35.1 accepts the live config and
+        # renders discord.tmpl identically. Moves by hand / #~upgrade until the
+        # chart range is moved (tm 1b232a78); drop this override then if the
+        # chart's own default is newer.
+        image:
+          tag: v0.35.1
         affinity:
           nodeAffinity:
             preferredDuringSchedulingIgnoredDuringExecution:
@@ -259,7 +273,7 @@ spec:
       # Loaded via the chart's default config.templates glob
       # (/etc/alertmanager/config/*.tmpl). Test changes with amtool before
       # pushing, e.g.:
-      #   docker run --rm -v $PWD:/t --entrypoint amtool prom/alertmanager:v0.28.1 \
+      #   docker run --rm -v $PWD:/t --entrypoint amtool prom/alertmanager:v0.35.1 \
       #     template render --template.glob=/t/discord.tmpl --template.data=/t/data.json \
       #     --template.text='{{ template "discord.compact.message" . }}'
       templateFiles:

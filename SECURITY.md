@@ -112,7 +112,7 @@ hours, majors wait), or still by hand where an app isn't in `.github/dependabot.
 | `indi-allsky-web` (allsky) | Must match the indi-allsky version on the camera Pi | Weekly patch rebuild at the same upstream commit (no coupling), then one shared version pin both sides follow: tm `bd73ad88` |
 | `isfdb-mirror` (isfdb-adapter) | Built on the Mac and pushed to the local registry; predates CI | CI to GHCR + Flux automation: tm `48040ef7` |
 | Third-party apps not yet in `.github/dependabot.yml` | Not moved yet | tm `da4822f8`, a few at a time |
-| Image tags pinned in kube-prometheus-stack values (`prometheus` `v3.16.0`, Grafana's `sidecar`) | The chart range (70.10.x) ships stale defaults, and Dependabot can't read HelmRelease values, so the override moves by hand / `#~upgrade` | Move the chart range, then drop overrides the chart has caught up with: tm `1b232a78` |
+| Image tags pinned in kube-prometheus-stack values (`prometheus` `v3.16.0`, `alertmanager` `v0.35.1`, Grafana's `sidecar`) | The chart range (70.10.x) ships stale defaults, and Dependabot can't read HelmRelease values, so the override moves by hand / `#~upgrade` | Move the chart range, then drop overrides the chart has caught up with: tm `1b232a78` |
 | Loki image tag pinned in the loki HelmRelease values (`loki.image.tag` `3.6.23`) | Chart 6.55.x ships Loki 3.6.7 (CVEs); a newer Loki only comes with chart 7.x, a chart major, and Dependabot can't read HelmRelease values | Plan the chart 6 -> 7 move, then drop the override: tm `2815e4ad` |
 
 Predbat was "bump by hand, on purpose" because it releases several times a week and drives the
