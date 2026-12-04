@@ -35,6 +35,14 @@ spec:
     deploymentMode: SingleBinary
 
     loki:
+      # Image pinned ahead of chart 6.55.x's default (3.6.7) for CVEs (tm d6464e6b,
+      # 2026-12-04): 3.6.7 scanned 1 CRITICAL + 54 HIGH fixable (trivy, arm64), 3.6.23
+      # 0 + 0. 3.6.8 -> 3.6.23 are patch/security releases on the same 3.6 line (Go,
+      # grpc, otel, go-jose, x/crypto bumps, WAL replay hang fix). The charts that ship a
+      # newer Loki are 7.x, a chart major, so moving the range is a human decision; drop
+      # this override once the chart range moves past it.
+      image:
+        tag: "3.6.23"
       auth_enabled: false
       commonConfig:
         replication_factor: 1
