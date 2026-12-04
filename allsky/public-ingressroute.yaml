@@ -16,6 +16,11 @@
 # upstream commit moves. Unauthenticated views also need
 # INDIALLSKY_FLASK_AUTH_ALL_VIEWS=false (configmap.yaml).
 #
+# Tabbed site (tm cf7463a1, 2026-12-04): / 302s to /allsky/ (landing page),
+# /weather/ is the weather Pi's Zephyr skin (proxied + cached by nginx),
+# /_site/ the shared CSS/tab bar. /weather.json stays until the All-sky page
+# switches to /weather/weather.json (follow-up task by its owner).
+#
 # Known consequence of GET/HEAD-only: the gallery/imageviewer/videoviewer
 # pages fetch their image lists with read-only AJAX POSTs (/ajax/gallery,
 # /ajax/imageviewer, /ajax/videoviewer, /ajax/minivideoviewer), which are
@@ -34,6 +39,9 @@ spec:
         Host(`zephyr.ecafe.org`) && (Method(`GET`) || Method(`HEAD`)) && (
         Path(`/`) ||
         Path(`/weather.json`) ||
+        Path(`/allsky`) || Path(`/allsky/`) ||
+        Path(`/weather`) || PathPrefix(`/weather/`) ||
+        PathPrefix(`/_site/`) ||
         PathRegexp(`^/indi-allsky/?$`) ||
         PathRegexp(`^/indi-allsky/(static|images)/`) ||
         PathRegexp(`^/indi-allsky/(sw\.js|manifest\.json)$`) ||

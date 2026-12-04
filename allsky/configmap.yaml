@@ -38,6 +38,13 @@ metadata:
   namespace: allsky
 data:
   default.conf: |
+    # Short cache for the /weather/ tab (tm cf7463a1): the weather Pi is a
+    # Pi 2B, so internet traffic must not reach it on every request, and a
+    # brief Pi outage still serves the last copy. Lives in the container fs
+    # (lost on restart, which is fine).
+    proxy_cache_path /var/cache/nginx/weather levels=1 keys_zone=weather:1m
+                     max_size=20m inactive=1d use_temp_path=off;
+
     server {
         listen 80;
 
@@ -50,14 +57,70 @@ data:
         # The Pi uploads timelapse videos of ~50 MB over SyncAPI.
         client_max_body_size 1024M;
 
-        # Public landing page (tm c2ac591f), from the zephyr-site ConfigMap
-        # (kustomization.yaml configMapGenerator). Replaces the old 302 to
-        # /indi-allsky/; also applies on allsky.k8s.ecafe.org, whose admin
-        # UI is at /indi-allsky/.
+        # zephyr.ecafe.org is a tabbed site (tm cf7463a1): each tab is a path
+        # owned by its project, the shared header/CSS is /_site/. The root
+        # is a temporary (302) redirect so the start tab can change later.
+        # Also applies on allsky.k8s.ecafe.org, whose admin UI is at
+        # /indi-allsky/.
         location = / {
+            return 302 /allsky/;
+        }
+
+        location = /allsky {
+            return 302 /allsky/;
+        }
+
+        # All-sky tab: the landing page from the zephyr-site ConfigMap
+        # (tm c2ac591f; master copy ~/projects/allsky/zephyr-site/). It uses
+        # only absolute URLs, so it works at /allsky/ unchanged.
+        location = /allsky/ {
             root /usr/share/nginx/zephyr-site;
             try_files /index.html =404;
             add_header Cache-Control "max-age=300";
+        }
+
+        # Shared layer: zephyr.css + nav.js (zephyr-shared ConfigMap, master
+        # copy allsky/zephyr-shared/ in the k8s repo). ^~ so no regex
+        # location can take these; dotfiles (the ConfigMap's ..data links)
+        # are refused.
+        location ^~ /_site/ {
+            alias /usr/share/nginx/zephyr-shared/;
+            autoindex off;
+            add_header Cache-Control "max-age=300";
+            location ~ /\. {
+                return 404;
+            }
+        }
+
+        # Weather tab: the weather Pi's Zephyr WeeWX skin (index.html,
+        # weather.css, weather.js, weather.json, rewritten every 5 min).
+        # Only that one directory on the Pi is reachable (nginx normalises
+        # the URI, so ../ can't climb out). Cached ~60 s; stale copy served
+        # while the Pi is down or slow.
+        location = /weather {
+            return 302 /weather/;
+        }
+
+        location ^~ /weather/ {
+            limit_except GET {
+                deny all;
+            }
+            proxy_pass http://192.168.0.220/weewx/zephyr/;
+            proxy_connect_timeout 3s;
+            proxy_read_timeout 5s;
+            proxy_send_timeout 5s;
+            proxy_cache weather;
+            proxy_cache_valid 200 60s;
+            proxy_cache_valid any 10s;
+            proxy_cache_use_stale error timeout updating http_500 http_502 http_503 http_504;
+            proxy_cache_background_update on;
+            proxy_cache_lock on;
+            proxy_ignore_headers Cache-Control Expires Set-Cookie;
+            proxy_hide_header Cache-Control;
+            proxy_hide_header Expires;
+            proxy_hide_header Set-Cookie;
+            add_header Cache-Control "max-age=60" always;
+            add_header X-Cache-Status $upstream_cache_status always;
         }
 
         # Live weather for the landing page: the garden WeeWX station

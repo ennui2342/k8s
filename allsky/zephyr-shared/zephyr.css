@@ -1,0 +1,94 @@
+/*
+  zephyr.ecafe.org shared styles, served at /_site/zephyr.css.
+  Every tab page (/allsky/, /weather/, ...) loads this first, then its own CSS.
+  Holds the design tokens, page base, site bar and the building blocks tabs
+  share (card, stat, badge, chip, seg buttons, footer). Tab-specific layout
+  stays in the tab's own stylesheet. Chrome classes are prefixed zs- so they
+  can't collide with a tab's own names.
+
+  Drafted in ~/projects/weewx/site-shared/ (stand-in for previewing on the
+  weather Pi); the live copy belongs to the k8s repo, next to the routing.
+*/
+:root {
+  --bg: #070b14;
+  --panel: #0f1626;
+  --panel-2: #141d31;
+  --line: #22304d;
+  --text: #e6ebf5;
+  --muted: #8d9ab3;
+  --accent: #f2b45c;
+  --accent-2: #7fb2ff;
+  --good: #6fd29a;
+  --warn: #f2b45c;
+  --bad: #ff7a7a;
+  --radius: 14px;
+  /* Chart series, validated for this dark surface (two-slot categorical). */
+  --series-1: #338ced;
+  --series-2: #e76624;
+}
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+html { background: var(--bg); }
+body {
+  margin: 0;
+  background:
+    radial-gradient(1200px 600px at 80% -10%, #16234180, transparent 60%),
+    radial-gradient(900px 500px at -10% 10%, #1b162e80, transparent 60%),
+    var(--bg);
+  color: var(--text);
+  font: 16px/1.5 system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+}
+a { color: var(--accent-2); }
+.wrap { max-width: 1180px; margin: 0 auto; padding: 0 16px; }
+.muted { color: var(--muted); }
+
+/* ---- Site bar: brand + tabs (filled in by /_site/nav.js) ---------------- */
+.zs-nav { border-bottom: 1px solid var(--line); background: #070b14cc; position: sticky; top: 0; z-index: 10;
+          backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px); min-height: 49px; }
+.zs-nav .zs-inner { max-width: 1180px; margin: 0 auto; padding: 0 16px; display: flex; align-items: center; gap: 8px 22px;
+                    flex-wrap: wrap; }
+.zs-brand { color: var(--text); text-decoration: none; font-weight: 650; letter-spacing: .04em; padding: 12px 0; }
+.zs-brand span { color: var(--muted); font-weight: 400; letter-spacing: 0; margin-left: 8px; font-size: .9rem; }
+.zs-tabs { display: flex; gap: 4px; margin: 0; padding: 0; list-style: none; }
+.zs-tabs a { display: block; padding: 12px 12px 10px; color: var(--muted); text-decoration: none; border-bottom: 2px solid transparent; }
+.zs-tabs a:hover { color: var(--text); }
+.zs-tabs a[aria-current="page"] { color: var(--accent); border-bottom-color: var(--accent); }
+@media (max-width: 520px) { .zs-brand span { display: none; } }
+
+/* ---- Page header and footer -------------------------------------------- */
+.zs-header { padding: 24px 0 18px; display: flex; flex-wrap: wrap; gap: 12px 24px; align-items: end; justify-content: space-between; }
+.zs-header h1 { margin: 0; font-size: clamp(1.6rem, 3.5vw, 2.3rem); letter-spacing: .01em; font-weight: 650; }
+.zs-header p { margin: 4px 0 0; color: var(--muted); }
+.zs-footer { margin: 28px 0 40px; color: var(--muted); font-size: .9rem; display: flex; flex-wrap: wrap;
+             gap: 8px 24px; justify-content: space-between; }
+
+/* ---- Shared building blocks -------------------------------------------- */
+.badge { display: inline-flex; align-items: center; gap: 8px; padding: 6px 12px; border-radius: 999px;
+         background: var(--panel-2); border: 1px solid var(--line); font-size: .9rem; white-space: nowrap; }
+.dot { width: 9px; height: 9px; border-radius: 50%; background: var(--muted); }
+.dot.live { background: var(--good); box-shadow: 0 0 0 4px #6fd29a22; }
+.dot.stale { background: var(--bad); }
+
+.grid { display: grid; gap: 16px; grid-template-columns: minmax(0, 1.55fr) minmax(0, 1fr); align-items: start; }
+@media (max-width: 900px) { .grid { grid-template-columns: minmax(0, 1fr); } }
+.card { background: linear-gradient(180deg, var(--panel), #0c1220); border: 1px solid var(--line);
+        border-radius: var(--radius); padding: 18px; min-width: 0; }
+.card h2 { margin: 0 0 12px; font-size: 1.05rem; font-weight: 600; color: var(--accent); letter-spacing: .02em; }
+.card h2 small { color: var(--muted); font-weight: 400; margin-left: 6px; }
+
+.stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(120px, 1fr)); gap: 10px; }
+.stat { background: var(--panel-2); border: 1px solid var(--line); border-radius: 10px; padding: 10px 12px; min-width: 0; }
+.stat .k { color: var(--muted); font-size: .78rem; text-transform: uppercase; letter-spacing: .06em; }
+.stat .v { font-size: 1.25rem; font-weight: 600; margin-top: 2px; overflow-wrap: anywhere; }
+.stat .s { color: var(--muted); font-size: .82rem; }
+
+.chip { padding: 3px 10px; border-radius: 999px; background: var(--panel-2); border: 1px solid var(--line); font-size: .85rem; }
+.empty { padding: 28px 12px; text-align: center; color: var(--muted); background: var(--panel-2);
+         border: 1px dashed var(--line); border-radius: 10px; }
+
+/* Segmented buttons (range pickers, timelapse night pickers, ...). */
+.seg { display: flex; gap: 6px; }
+.seg button { font: inherit; font-size: .9rem; color: var(--text); background: var(--panel-2); border: 1px solid var(--line);
+              border-radius: 999px; padding: 4px 12px; cursor: pointer; }
+.seg button[aria-pressed="true"] { border-color: var(--accent); color: var(--accent); }
+:focus-visible { outline: 2px solid var(--accent-2); outline-offset: 2px; }

@@ -26,7 +26,7 @@ spec:
         app: allsky-web
       annotations:
         # Bump when configmap.yaml changes; Flux won't restart pods itself.
-        checksum/config: "20261119-1"
+        checksum/config: "20261204-1"
     spec:
       affinity:
         nodeAffinity:
@@ -128,6 +128,10 @@ spec:
             - name: zephyr-site
               mountPath: /usr/share/nginx/zephyr-site
               readOnly: true
+            # zephyr.ecafe.org /_site/ (zephyr.css, nav.js), tm cf7463a1.
+            - name: zephyr-shared
+              mountPath: /usr/share/nginx/zephyr-shared
+              readOnly: true
           readinessProbe:
             httpGet:
               path: /indi-allsky/
@@ -161,6 +165,9 @@ spec:
         - name: zephyr-site
           configMap:
             name: zephyr-site
+        - name: zephyr-shared
+          configMap:
+            name: zephyr-shared
 ---
 apiVersion: v1
 kind: Service

@@ -21,6 +21,16 @@ configMapGenerator:
     namespace: allsky
     files:
       - zephyr-site/index.html
+# zephyr.ecafe.org shared layer, served at /_site/ (tm cf7463a1): design
+# tokens + site bar CSS and the tab bar script every tab page loads. THIS
+# repo is the master copy (first drafted in ~/projects/weewx/site-shared/,
+# commit de61148). Adding a tab: a line in nav.js plus its nginx route and
+# its allowlist entry in public-ingressroute.yaml.
+  - name: zephyr-shared
+    namespace: allsky
+    files:
+      - zephyr-shared/zephyr.css
+      - zephyr-shared/nav.js
 # allsky-meteors camera settings + detection mask (binaryData). Master copy
 # in ~/projects/allsky/meteors-deploy/. Hash suffix: a change applies to the
 # next CronJob run. The mask is stored as .png.bin because Flux's
