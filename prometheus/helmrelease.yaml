@@ -426,6 +426,17 @@ spec:
 
     # --- kube-state-metrics ---
     kube-state-metrics:
+      # Image pinned past the chart's default (70.10.x ships v2.15.0, 1 CRITICAL
+      # + 44 HIGH fixable CVEs; tm f813887f, 2026-12-04). Plain upstream tag.
+      # v2.20.0 leaves 11 HIGH (Go stdlib/x/net/x/crypto/x/text/grpc), no newer
+      # release yet. Changelog 2.15->2.20 reviewed: 2.18 drops `endpoints` from
+      # the default resources (we pass `collectors` explicitly, endpoints kept),
+      # 2.20 makes kube_pod_status_reason emit only the set reason (no rule,
+      # dashboard or script here uses it), 2.19 moves pprof to the telemetry
+      # port. Moves by hand / #~upgrade until the chart range is moved
+      # (tm 1b232a78); drop this override then if the chart's default is newer.
+      image:
+        tag: v2.20.0
       collectors:
         - cronjobs
         - daemonsets
