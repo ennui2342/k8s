@@ -1,4 +1,4 @@
-# home-energy monitor (source: github.com/ennui2342/home-energy, bin/monitor.rb). Added 2026-11-25.
+# home-energy monitor (source: github.com/ennui2342/home-assistant, bin/monitor.rb). Added 2026-11-25.
 # Daily: Octopus tariff/rate change check (Discord on change), records the 01:50 HA solar-forecast
 # snapshots and yesterday's PV into InfluxDB energy_5y. On the 1st: monthly model-vs-meter report
 # (savings vs old battery behaviour, model drift, forecast scores) to Discord + energy_5y.monthly_report.

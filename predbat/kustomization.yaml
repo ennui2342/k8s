@@ -8,7 +8,7 @@ resources:
   - service.yaml
   - ingress.yaml
 configMapGenerator:
-  # apps.yaml is version-controlled in github.com/ennui2342/home-energy (predbat/apps.yaml),
+  # apps.yaml is version-controlled in github.com/ennui2342/home-assistant (predbat/apps.yaml),
   # which is the source of truth; this is a copy. Hash-suffixed name, so an edit here rolls the pod.
   - name: predbat-apps
     files:

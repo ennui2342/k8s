@@ -1,5 +1,5 @@
 # Predbat battery planner/controller (springfall2008/batpred via the nipar44/predbat_addon container).
-# Source/config of record: github.com/ennui2342/home-energy predbat/ (apps.yaml, CUTOVER.md).
+# Source/config of record: github.com/ennui2342/home-assistant predbat/ (apps.yaml, CUTOVER.md).
 # Will replace the home-energy HA automations as the ONLY writer to the FoxESS inverter (via HA
 # services), but starts in Monitor mode, which does not control the inverter. The switch to
 # Control (select.predbat_mode) is a manual, watched step with Mark (CUTOVER.md); until then HA's

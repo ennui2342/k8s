@@ -1218,13 +1218,13 @@ amtool --alertmanager.url=http://localhost:9093 silence expire <id>      # when 
 `predbat/` runs Predbat (springfall2008/batpred) from the community container
 `nipar44/predbat_addon:<tag>` in the `home-assistant` namespace, plain upstream, pinned, **no Flux
 image automation** (Predbat releases several times a week; bump the tag by hand). Its config of
-record is `predbat/apps.yaml` in `ennui2342/home-energy`; copy it into `predbat/apps.yaml` here
+record is `predbat/apps.yaml` in `ennui2342/home-assistant`; copy it into `predbat/apps.yaml` here
 whenever it changes (the `configMapGenerator` hash rolls the pod). It reaches HA in-cluster at
 `http://homeassistant-service.home-assistant.svc:8123` with its own long-lived token (`predbat`),
 held in `predbat/predbat-secret.yaml` (`secrets.yaml` key, Predbat's `!secret` file).
 
 **Mode safety:** deployed 2026-11-25 in Monitor mode (plans, never writes to the inverter). The
-cutover to Control is a manual, watched step (home-energy `predbat/CUTOVER.md`); HA's
+cutover to Control is a manual, watched step (home-assistant `predbat/CUTOVER.md`); HA's
 `flux_mode_controller` automation is the inverter's only writer until then. Don't change
 `select.predbat_mode` or any `switch.predbat_*` from automation. The web UI
 (`predbat.k8s.ecafe.org`, internal only) has no login and can change those settings.
@@ -1518,7 +1518,7 @@ kubectl exec -n monitoring influxdb-0 -- influx -execute \
 # Raw 10 s data stays in autogen (7 days). InfluxDB itself runs the CQ every
 # 30 min (no external job), writing mean_/min_/max_<field> to
 # telegraf.energy_5y.foxess_30m (~1-2 MB/yr). Used for tariff/battery
-# analysis in ~/projects/home-energy.
+# analysis in ~/projects/home-assistant.
 kubectl exec -n monitoring influxdb-0 -- influx -execute \
   "CREATE RETENTION POLICY energy_5y ON telegraf DURATION 1825d REPLICATION 1"
 kubectl exec -n monitoring influxdb-0 -- influx -execute \
@@ -1528,7 +1528,7 @@ kubectl exec -n monitoring influxdb-0 -- influx -execute \
 # summaries (added 2026-11-25, tm d3486716). Explicit field list, not mean(*),
 # because the topic carries many unrelated fields. Writes
 # telegraf.energy_5y.weather_30m (~1 MB/yr). Used for the gas-vs-outdoor-
-# temperature heat-loss baseline in ~/projects/home-energy (analysis/gas_hdd.rb).
+# temperature heat-loss baseline in ~/projects/home-assistant (analysis/gas_hdd.rb).
 kubectl exec -n monitoring influxdb-0 -- influx -execute \
   "CREATE CONTINUOUS QUERY cq_weather_30m ON telegraf BEGIN SELECT mean(outTemp_C) AS mean_outTemp_C, min(outTemp_C) AS min_outTemp_C, max(outTemp_C) AS max_outTemp_C, mean(outHumidity) AS mean_outHumidity, mean(windSpeed_kph) AS mean_windSpeed_kph, mean(barometer_mbar) AS mean_barometer_mbar INTO telegraf.energy_5y.weather_30m FROM telegraf.autogen.mqtt_consumer WHERE topic='weather/loop' GROUP BY time(30m) END"
 ```

@@ -1,6 +1,6 @@
 # Predbat configuration for 101's FoxESS H1-3.7-E (3x HV2600) on Octopus Flux, written 2026-11-25.
 # Based on springfall2008/batpred templates/fox.yaml (v9.10.0), adapted to this site's foxess_modbus entity
-# names (no "foxess_" prefix) and limits. Source of truth: github.com/ennui2342/home-energy predbat/apps.yaml.
+# names (no "foxess_" prefix) and limits. Source of truth: github.com/ennui2342/home-assistant predbat/apps.yaml.
 # Secrets (ha_key) live in secrets.yaml next to this file (PREDBAT_SECRETS_FILE), never in git.
 # All literal power limits are in WATTS (Predbat docs: a literal 3.68 would mean 3.68 W).
 pred_bat:
@@ -169,6 +169,6 @@ pred_bat:
 #   input_number.predbat_battery_loss         0.03   (battery-only: sqrt of DC round trip 0.946)
 #   input_number.predbat_battery_loss_discharge 0.03 (battery-only; inverter conversion is separate, below)
 #   input_number.predbat_inverter_loss        0.06   (AC<->DC conversion: avg of 5% charge / 7% discharge). NB Predbat applies this ON TOP of the battery losses: putting conversion into battery_loss too double-counts (~76% round trip) and it stops planning the 16.18p charge.
-#   input_number.predbat_metric_battery_cycle 4      (p/kWh wear, as used in our model)
+#   input_number.predbat_metric_battery_cycle 2      (applied on charge AND discharge = our model's 4p/kWh stored; 4 double-counted, set 2026-11-26)
 #   switch.predbat_octopus_saving_auto_join   on (Power Downs; our own join automation is disabled at cutover)
 #   Fox calibration: battery must reach 100% at least weekly (see CUTOVER.md)
