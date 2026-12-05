@@ -123,20 +123,6 @@ data:
             add_header X-Cache-Status $upstream_cache_status always;
         }
 
-        # Live weather for the landing page: the garden WeeWX station
-        # (weatherstation.local, a standalone Pi, NOT a cluster node) rewrites
-        # this every 5 min. The cluster depends on it keeping 192.168.0.220.
-        # Station down -> 502/504, which the page shows as "isn't reporting".
-        location = /weather.json {
-            proxy_pass http://192.168.0.220/weewx/zephyr/weather.json;
-            proxy_connect_timeout 3s;
-            proxy_read_timeout 5s;
-            proxy_send_timeout 5s;
-            proxy_hide_header Cache-Control;
-            proxy_hide_header Expires;
-            add_header Cache-Control "no-cache" always;
-        }
-
         location /indi-allsky/images {
             alias /var/www/html/allsky/images;
             autoindex off;
