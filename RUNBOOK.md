@@ -979,7 +979,7 @@ row-count sanity check, so it just leaves the mirror empty (fresh cluster) or la
 
 **Where the dumps come from, and when a failure needs action.** `refresh.py` reads ISFDB's public
 shared Backups folder on Google Drive,
-<https://drive.google.com/drive/folders/1Rwb0APUw2HwHo5uLqCRe52hDlyVkKeHv> (files
+<https://drive.google.com/drive/folders/1AYZeKh4Jmv1FRQjrFYDPCv78aQfICohP> since 2026-12-05 (files
 `backup-MySQL-55-YYYY-MM-DD.zip`; sort by name to see the newest). It replaced the old ISFDB wiki
 scrape once the wiki started blocking bots. Two things to know, from Mark (2026-11-29):
 
@@ -987,13 +987,17 @@ scrape once the wiki started blocking bots. Two things to know, from Mark (2026-
   two. `refresh.py` fails on purpose when the newest dump is over `MAX_BACKUP_AGE_DAYS` (14) old,
   which raises `KubeJobFailed` and a health-monitor task. A first or second missed week is
   "keep an eye on it", not a fault: last week's data stays live, and the next Monday 02:00 run picks up
-  a new dump by itself.
-- **The folder can move without notice.** ISFDB's admin warned that they occasionally have to move
-  to a new Drive folder, and there's no way to be told when they do. If the failures run past a
-  couple of weeks, open the folder above: if it has stopped updating (or vanished), ask the ISFDB
-  admin for the current link and update `BACKUPS_FOLDER_ID` in `~/projects/isfdb-adapter/refresh.py`
-  (then rebuild the image). `refresh.py` can't tell a moved folder from a quiet one, since the old
-  folder still lists fine.
+  a new- **The folder can move without notice**, and the refresh follows it. ISFDB keeps the current
+  folder's link on <https://isfdb.blogspot.com/p/backups.html> (since 2026-12-05). When
+  `BACKUPS_FOLDER_ID` has nothing newer than 14 days (or can't be listed), `refresh.py` reads that
+  page: if it still links to the same folder, it's a gap (above) and the run fails with "page still
+  links to this folder"; if it links to a new folder with a fresh dump, the run uses it and posts
+  "ISFDB's backups have moved" to `#homelab`. Then update `BACKUPS_FOLDER_ID` in
+  `~/projects/isfdb-adapter/refresh.py` and rebuild, so runs stop taking the detour. If the page
+  itself can't be read or parsed, the error says so: check the page by hand (isfdb-adapter PR 14,
+  tm `353ccc90`; until that's deployed, a move still needs the manual update).
+
+ill lists fine.
 
 Seen 2026-11-29: newest dump 2026-11-14, nothing for 11-21 or 11-28 (tm `e732cbf1`).
 
