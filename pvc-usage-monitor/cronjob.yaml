@@ -53,7 +53,7 @@ data:
     # every other app sharing the same physical disk.
     import json, subprocess, os, sys, re, hashlib
 
-    TM_API = 'http://api.taskmgt.svc.cluster.local:8081'
+    TM_API = 'http://api.tm.svc.cluster.local:8081'
     DISCORD_WEBHOOK = os.environ.get('DISCORD_WEBHOOK', '')
     NAS_HOST = 'ennui2342@192.168.0.76'
     NAS_PORT = '9222'
@@ -75,7 +75,7 @@ data:
     def get_existing_tasks():
         r = subprocess.run(['curl', '-sf', f'{TM_API}/tasks'], capture_output=True, text=True)
         if r.returncode != 0:
-            print('Warning: could not fetch existing tasks from taskmgt', file=sys.stderr)
+            print('Warning: could not fetch existing tasks from tm', file=sys.stderr)
             return []
         try:
             data = json.loads(r.stdout)

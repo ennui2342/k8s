@@ -2,7 +2,7 @@ apiVersion: apps/v1
 kind: Deployment
 metadata:
   name: api
-  namespace: taskmgt
+  namespace: tm
 spec:
   replicas: 1
   selector:
@@ -23,7 +23,7 @@ spec:
                     operator: DoesNotExist
       containers:
         - name: api
-          image: ghcr.io/ennui2342/taskmgt-api:1.20261203.58 # {"$imagepolicy": "flux-system:taskmgt-api"}
+          image: ghcr.io/ennui2342/tm-api:1.20261205.59 # {"$imagepolicy": "flux-system:tm-api"}
           ports:
             - containerPort: 8081
           env:
@@ -46,13 +46,13 @@ spec:
       volumes:
         - name: data
           persistentVolumeClaim:
-            claimName: taskmgt-data
+            claimName: tm-data
 ---
 apiVersion: v1
 kind: Service
 metadata:
   name: api
-  namespace: taskmgt
+  namespace: tm
 spec:
   selector:
     app: api

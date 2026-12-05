@@ -1,5 +1,5 @@
 # Watch ghcr.io/ennui2342/mg-reporting for new tags. PRIVATE repo + image
-# (commercially sensitive), unlike opsimath/taskmgt - the ImageRepository
+# (commercially sensitive), unlike opsimath/tm - the ImageRepository
 # needs secretRef to authenticate (mg-reporting-ghcr-secret.yaml, a
 # read:packages-only PAT).
 apiVersion: image.toolkit.fluxcd.io/v1

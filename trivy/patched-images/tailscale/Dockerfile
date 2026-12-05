@@ -1,7 +1,7 @@
 # Frozen-rebuild patch of tailscale/tailscale — the proxy image the Tailscale
 # Kubernetes operator injects into every ingress/egress/Connector/Funnel proxy
 # StatefulSet it creates (ts-freshrss-ts-*, ts-k8s-connector-*, ts-linkding-ts-*,
-# ts-opsimath-ts-*, ts-taskmgt-ts-*, ts-wallabag-ts-*, ts-webdav-funnel-*).
+# ts-opsimath-ts-*, ts-tm-ts-*, ts-wallabag-ts-*, ts-webdav-funnel-*).
 # Image is overridden through the tailscale-operator Helm chart values
 # `proxyConfig.image.repository` / `proxyConfig.image.tag`
 # (tailscale/helmrelease.yaml), which the chart renders into the operator's

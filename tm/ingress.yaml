@@ -1,8 +1,8 @@
 apiVersion: networking.k8s.io/v1
 kind: Ingress
 metadata:
-  name: taskmgt
-  namespace: taskmgt
+  name: tm
+  namespace: tm
 spec:
   ingressClassName: traefik
   rules:

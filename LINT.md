@@ -68,7 +68,7 @@ Audited repo-wide 2026-07-29 (first fleet-audit run): 21 containers across 19 ma
 `nfs-subdir-external-provisioner/nfs-subdir-external-provisioner`, `web/nginx`, `web/php`,
 `freshrss/freshrss`, both `mdns-repeater` containers plus the worker's `setup` initContainer,
 `homeassistant/homeassistant`, `registry/registry`, `webdav/webdav`, `influxdb/influxdb`,
-`telegraf/telegraf`, `node-exporter/node-exporter`, taskmgt's `api`/`frontend`,
+`telegraf/telegraf`, `node-exporter/node-exporter`, tm's `api`/`frontend`,
 `ring-mqtt/ring-mqtt`, and `linkding/linkding`. Not fixed directly this run — sizing 21 diverse
 containers on a resource-constrained Pi cluster is a judgement call, not a copy-paste fix — see
 `tm` task `c6e594d0` (batched, `#~upgrade`). The established pattern already used by
@@ -298,7 +298,7 @@ hypothetical. Not fixed directly this run: probe design is per-workload (HTTP ap
 vs. Modbus poller vs. UDP relay share no common shape), the same judgement-call class as the
 resources rule above — ticketed as `tm` task `cb71bb32` (batched, `#~upgrade`). The established
 pattern already used by `isfdb-adapter`, `librarium-api`/`librarium-web`,
-`opsimath-web`/`opsimath-cover-compare`, `taskmgt` `api`/`frontend`, `registry`, `influxdb`, and
+`opsimath-web`/`opsimath-cover-compare`, `tm` `api`/`frontend`, `registry`, `influxdb`, and
 the `flux-system` controllers themselves: `httpGet` against the app's own health endpoint for HTTP
 services; `librarium-db/postgres`, `isfdb-db/mariadb`, `opsimath-db/postgres` use `exec`
 (`pg_isready`/equivalent) for DB StatefulSets. Same check-method caveat as the resources rule:

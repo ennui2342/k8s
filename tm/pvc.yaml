@@ -5,29 +5,29 @@
 apiVersion: v1
 kind: PersistentVolume
 metadata:
-  name: taskmgt-data-pv
+  name: tm-data-pv
 spec:
   accessModes:
     - ReadWriteOnce
   capacity:
     storage: 1Gi
   claimRef:
-    name: taskmgt-data
-    namespace: taskmgt
+    name: tm-data
+    namespace: tm
   persistentVolumeReclaimPolicy: Retain
   storageClassName: nfs-client
   volumeMode: Filesystem
   nfs:
-    path: /mnt/md0/k8s/taskmgt-data
+    path: /mnt/md0/k8s/tm-data
     server: 192.168.0.76
 ---
 apiVersion: v1
 kind: PersistentVolumeClaim
 metadata:
-  name: taskmgt-data
-  namespace: taskmgt
+  name: tm-data
+  namespace: tm
 spec:
-  volumeName: taskmgt-data-pv
+  volumeName: tm-data-pv
   storageClassName: nfs-client
   accessModes:
     - ReadWriteOnce

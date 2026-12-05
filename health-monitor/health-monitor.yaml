@@ -39,7 +39,7 @@ data:
     import json, subprocess, os, sys, re, hashlib
     from datetime import datetime, timedelta, timezone
 
-    TM_API = 'http://api.taskmgt.svc.cluster.local:8081'
+    TM_API = 'http://api.tm.svc.cluster.local:8081'
     ALERTMANAGER_API = 'http://kube-prometheus-stack-alertmanager.monitoring.svc:9093/api/v2'
     DISCORD_WEBHOOK = os.environ.get('DISCORD_WEBHOOK', '')
 
@@ -82,7 +82,7 @@ data:
             capture_output=True, text=True
         )
         if r.returncode != 0:
-            print('Warning: could not fetch existing tasks from taskmgt', file=sys.stderr)
+            print('Warning: could not fetch existing tasks from tm', file=sys.stderr)
             return []
         try:
             data = json.loads(r.stdout)

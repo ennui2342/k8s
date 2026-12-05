@@ -33,7 +33,7 @@ resources:
   - syncthing.yaml
   - system-upgrade.yaml
   - tailscale.yaml
-  - taskmgt.yaml
+  - tm.yaml
   - traefik.yaml
   - trivy.yaml
   - wallabag.yaml

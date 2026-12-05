@@ -999,7 +999,7 @@ Seen 2026-11-29: newest dump 2026-11-14, nothing for 11-21 or 11-28 (tm `e732cbf
 
 ### opsimath
 
-Fully automated as of 2026-08-06, same pattern as `taskmgt/` — **not** the manually-built
+Fully automated as of 2026-08-06, same pattern as `tm/` — **not** the manually-built
 local-registry pattern used by ISFDB. Source is the standalone public repo
 `github.com/ennui2342/opsimath` (Rails 8.1 / Ruby 4.0 / Postgres 18); its own
 `.github/workflows/build.yml` builds and pushes a real monotonic version tag
@@ -1008,7 +1008,7 @@ image automation (`flux-system/opsimath-image-automation.yaml`: `ImageRepository
 `ImagePolicy` picks the newest semver tag, `ImageUpdateAutomation` commits the updated tag back to
 `opsimath/web-deployment.yaml`/`worker-deployment.yaml` via the `$imagepolicy` Setter markers next
 to each `image:` line) picks it up and redeploys automatically — no manual build/push/redeploy
-step for routine updates, `taskmgt/`'s own RUNBOOK entry doesn't exist for the same reason.
+step for routine updates, `tm/`'s own RUNBOOK entry doesn't exist for the same reason.
 
 **Only needed on a from-scratch cluster rebuild, before Flux's image automation has ever run once**
 (nothing to scan/update yet): manually build and push a first image so the Deployments have

@@ -234,7 +234,7 @@ data:
     from datetime import date, datetime, timedelta, timezone
     import yaml
 
-    TM_API = 'http://api.taskmgt.svc.cluster.local:8081'
+    TM_API = 'http://api.tm.svc.cluster.local:8081'
     webhook = os.environ['DISCORD_WEBHOOK']
     PATCHED_IMAGES_PATH = '/config/patched-images.yaml'
     RECONCILE_DIR = '/report/reconcile'
@@ -274,7 +274,7 @@ data:
         # Non-closed tasks only (open + wait) — matches the API's default scope.
         r = subprocess.run(['curl', '-sf', f'{TM_API}/tasks'], capture_output=True, text=True)
         if r.returncode != 0:
-            print('Warning: could not fetch existing tasks from taskmgt', file=sys.stderr)
+            print('Warning: could not fetch existing tasks from tm', file=sys.stderr)
             return []
         try:
             data = json.loads(r.stdout)

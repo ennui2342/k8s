@@ -3,7 +3,7 @@ kind: Kustomization
 resources:
 - gotk-components.yaml
 - gotk-sync.yaml
-- taskmgt-image-automation.yaml
+- tm-image-automation.yaml
 - opsimath-image-automation.yaml
 - mg-reporting-image-automation.yaml
 - mg-reporting-ghcr-secret.yaml

@@ -8,7 +8,7 @@ data:
     import json, subprocess, os, sys
     from urllib.parse import quote
 
-    TM_API = 'http://api.taskmgt.svc.cluster.local:8081'
+    TM_API = 'http://api.tm.svc.cluster.local:8081'
     LINKDING_API = 'http://linkding.linkding.svc.cluster.local:9090/api'
     LINKDING_TOKEN = os.environ['LINKDING_API_TOKEN']
     LINKDING_TS_HOST = 'https://pinboard.tail611131.ts.net'

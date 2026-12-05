@@ -31,7 +31,7 @@ spec:
                   - key: node-role.kubernetes.io/control-plane
                     operator: DoesNotExist
       # Private GHCR image (commercially sensitive repo) - unlike opsimath/
-      # taskmgt, this needs a pull secret. Read-only PAT (read:packages).
+      # tm, this needs a pull secret. Read-only PAT (read:packages).
       imagePullSecrets:
         - name: ghcr-pull
       containers:

@@ -1,33 +1,33 @@
 ---
-# Watch ghcr.io/ennui2342/taskmgt-api for new tags
+# Watch ghcr.io/ennui2342/tm-api for new tags
 apiVersion: image.toolkit.fluxcd.io/v1
 kind: ImageRepository
 metadata:
-  name: taskmgt-api
+  name: tm-api
   namespace: flux-system
 spec:
-  image: ghcr.io/ennui2342/taskmgt-api
+  image: ghcr.io/ennui2342/tm-api
   interval: 5m
 ---
-# Watch ghcr.io/ennui2342/taskmgt-frontend for new tags
+# Watch ghcr.io/ennui2342/tm-frontend for new tags
 apiVersion: image.toolkit.fluxcd.io/v1
 kind: ImageRepository
 metadata:
-  name: taskmgt-frontend
+  name: tm-frontend
   namespace: flux-system
 spec:
-  image: ghcr.io/ennui2342/taskmgt-frontend
+  image: ghcr.io/ennui2342/tm-frontend
   interval: 5m
 ---
 # Select latest semver tag matching 1.YYYYMMDD.RUNNUMBER pattern
 apiVersion: image.toolkit.fluxcd.io/v1
 kind: ImagePolicy
 metadata:
-  name: taskmgt-api
+  name: tm-api
   namespace: flux-system
 spec:
   imageRepositoryRef:
-    name: taskmgt-api
+    name: tm-api
   policy:
     semver:
       range: ">=1.0.0"
@@ -35,11 +35,11 @@ spec:
 apiVersion: image.toolkit.fluxcd.io/v1
 kind: ImagePolicy
 metadata:
-  name: taskmgt-frontend
+  name: tm-frontend
   namespace: flux-system
 spec:
   imageRepositoryRef:
-    name: taskmgt-frontend
+    name: tm-frontend
   policy:
     semver:
       range: ">=1.0.0"
@@ -48,7 +48,7 @@ spec:
 apiVersion: image.toolkit.fluxcd.io/v1
 kind: ImageUpdateAutomation
 metadata:
-  name: taskmgt
+  name: tm
   namespace: flux-system
 spec:
   interval: 5m
@@ -64,7 +64,7 @@ spec:
         email: fluxcdbot@users.noreply.github.com
         name: Flux
       messageTemplate: |
-        chore: update taskmgt image tags
+        chore: update tm image tags
 
         {{range .Changed.Changes -}}
         - {{.OldValue}} -> {{.NewValue}}
@@ -72,5 +72,5 @@ spec:
     push:
       branch: main
   update:
-    path: ./taskmgt
+    path: ./tm
     strategy: Setters
