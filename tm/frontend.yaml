@@ -23,7 +23,7 @@ spec:
                     operator: DoesNotExist
       containers:
         - name: frontend
-          image: ghcr.io/ennui2342/tm-frontend:1.20261205.59 # {"$imagepolicy": "flux-system:tm-frontend"}
+          image: ghcr.io/ennui2342/tm-frontend:1.20261205.60 # {"$imagepolicy": "flux-system:tm-frontend"}
           ports:
             - containerPort: 80
           readinessProbe:
