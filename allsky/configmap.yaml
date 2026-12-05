@@ -44,6 +44,14 @@ data:
     # (lost on restart, which is fine).
     proxy_cache_path /var/cache/nginx/weather levels=1 keys_zone=weather:1m
                      max_size=20m inactive=1d use_temp_path=off;
+    # Nest box tab: its own small cache for the JSON and stills (videos bypass it,
+    # so they can't evict anything and range requests for seeking go straight through).
+    proxy_cache_path /var/cache/nginx/nestbox levels=1 keys_zone=nestbox:1m
+                     max_size=30m inactive=1h use_temp_path=off;
+    map $uri $nestbox_nocache {
+        ~\.mp4$ 1;
+        default  0;
+    }
 
     server {
         listen 80;
@@ -120,6 +128,38 @@ data:
             proxy_hide_header Expires;
             proxy_hide_header Set-Cookie;
             add_header Cache-Control "max-age=60" always;
+            add_header X-Cache-Status $upstream_cache_status always;
+        }
+
+        # Nest box tab (birdbox project, ~/projects/birdbox/site/): birdbox-web in the
+        # birdbox namespace serves the page and the renderer's public files only (never
+        # the raw archive or the camera stream). Data changes every 15 min, so a short
+        # cache, with a stale copy while birdbox-web restarts.
+        location = /nestbox {
+            return 302 /nestbox/;
+        }
+
+        location ^~ /nestbox/ {
+            limit_except GET {
+                deny all;
+            }
+            # Resolved per request via cluster DNS (kube-dns ClusterIP), not at nginx
+            # start: if birdbox-web is missing, only /nestbox/ fails, never this pod.
+            resolver 10.43.0.10 valid=30s ipv6=off;
+            set $nestbox_upstream http://birdbox-web.birdbox.svc.cluster.local;
+            rewrite ^/nestbox/(.*)$ /$1 break;
+            proxy_pass $nestbox_upstream;
+            proxy_connect_timeout 3s;
+            proxy_read_timeout 30s;
+            proxy_send_timeout 5s;
+            proxy_cache nestbox;
+            proxy_no_cache $nestbox_nocache;
+            proxy_cache_bypass $nestbox_nocache;
+            proxy_cache_valid 200 30s;
+            proxy_cache_valid any 10s;
+            proxy_cache_use_stale error timeout updating http_500 http_502 http_503 http_504;
+            proxy_cache_background_update on;
+            proxy_cache_lock on;
             add_header X-Cache-Status $upstream_cache_status always;
         }
 

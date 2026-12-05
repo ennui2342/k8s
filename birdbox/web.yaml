@@ -1,0 +1,130 @@
+# birdbox-web: serves the Nest box tab of zephyr.ecafe.org. The allsky nginx proxies
+# https://zephyr.ecafe.org/nestbox/ here (allsky/configmap.yaml), behind zephyr's public
+# GET/HEAD allowlist. Serves ONLY the page (birdbox-site ConfigMap) and the renderer's
+# public/ directory (read-only subPath of the data PV): never the raw archive (stills,
+# audio, state), never the camera stream.
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: birdbox-web-conf
+  namespace: birdbox
+data:
+  default.conf: |
+    server {
+        listen 80;
+        server_name _;
+        root /srv/public;
+        absolute_redirect off;
+        add_header X-Content-Type-Options nosniff always;
+
+        location = / {
+            limit_except GET { deny all; }
+            root /srv/site;
+            try_files /index.html =404;
+            add_header Cache-Control "max-age=300" always;
+        }
+        # Dotfiles and temp files (the renderer writes *.tmp then renames).
+        location ~ (/\.|\.tmp) {
+            return 404;
+        }
+        # Live files change every 15 min.
+        location ~ ^/(today|season|days)\.json$ {
+            limit_except GET { deny all; }
+            add_header Cache-Control "no-cache" always;
+        }
+        location = /latest.jpg {
+            limit_except GET { deny all; }
+            add_header Cache-Control "max-age=60" always;
+        }
+        location / {
+            limit_except GET { deny all; }
+            autoindex off;
+            add_header Cache-Control "max-age=600" always;
+        }
+    }
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: birdbox-web
+  namespace: birdbox
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: birdbox-web
+  template:
+    metadata:
+      labels:
+        app: birdbox-web
+    spec:
+      affinity:
+        nodeAffinity:
+          preferredDuringSchedulingIgnoredDuringExecution:
+            - weight: 100
+              preference:
+                matchExpressions:
+                  - key: node-role.kubernetes.io/control-plane
+                    operator: DoesNotExist
+      containers:
+        - name: nginx
+          # Same local fork as the allsky-web nginx sidecar (trivy/patched-images.yaml).
+          image: 127.0.0.1:30500/nginx:1.31.10-trixie-patched-20261202
+          imagePullPolicy: IfNotPresent
+          ports:
+            - containerPort: 80
+              name: http
+          volumeMounts:
+            - name: public
+              mountPath: /srv/public
+              subPath: public
+              readOnly: true
+            - name: site
+              mountPath: /srv/site
+              readOnly: true
+            - name: conf
+              mountPath: /etc/nginx/conf.d/default.conf
+              subPath: default.conf
+              readOnly: true
+          readinessProbe:
+            httpGet:
+              path: /
+              port: http
+            periodSeconds: 30
+          livenessProbe:
+            httpGet:
+              path: /
+              port: http
+            initialDelaySeconds: 10
+            periodSeconds: 60
+            timeoutSeconds: 5
+          resources:
+            requests:
+              cpu: 10m
+              memory: 32Mi
+            limits:
+              memory: 128Mi
+      volumes:
+        - name: public
+          persistentVolumeClaim:
+            claimName: birdbox-data
+            readOnly: true
+        - name: site
+          configMap:
+            name: birdbox-site
+        - name: conf
+          configMap:
+            name: birdbox-web-conf
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: birdbox-web
+  namespace: birdbox
+spec:
+  selector:
+    app: birdbox-web
+  ports:
+    - port: 80
+      targetPort: http
+      name: http

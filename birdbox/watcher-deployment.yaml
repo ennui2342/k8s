@@ -45,7 +45,7 @@ spec:
         runAsNonRoot: true
       containers:
         - name: watcher
-          image: ghcr.io/ennui2342/birdbox-watcher:1.20261205.9 # {"$imagepolicy": "flux-system:birdbox-watcher"}
+          image: ghcr.io/ennui2342/birdbox-watcher:1.20261205.10 # {"$imagepolicy": "flux-system:birdbox-watcher"}
           env:
             - name: BIRDBOX_SUB
               value: rtsp://192.168.0.100:8554/birdbox_sub
@@ -59,6 +59,10 @@ spec:
               value: "2"
             - name: BIRDBOX_DATA
               value: /data
+            # Portrait crop (x offset, width) of the 1080p frame for the minute frames:
+            # hole + whole floor. Mount-specific; keep equal to the renderer's.
+            - name: BIRDBOX_CROP
+              value: "656,608"
             - name: INFLUX_URL
               value: http://influxdb.monitoring.svc.cluster.local:8086
             - name: PG_PASSWORD

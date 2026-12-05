@@ -1108,6 +1108,19 @@ home-energy (`flux-system/birdbox-image-automation.yaml`, public image
 **Static PV dirs:** `/mnt/md0/k8s/birdbox-db` and `/mnt/md0/k8s/birdbox-data`, created by hand
 (mode 777) before first apply, same as mg-reporting. On a rebuild they already exist.
 
+**Renderer and the Nest box tab (2026-12-05).** `birdbox-render-live` (every 15 min) and
+`birdbox-render-nightly` (02:10) write `public/` and `state/` on the data PV; `birdbox-web` serves
+the page + `public/` only, and the allsky nginx proxies `https://zephyr.ecafe.org/nestbox/` to it
+(`allsky/configmap.yaml`, resolved per request so a missing birdbox-web never stops the allsky
+pod), with `/nestbox` on zephyr's allowlist and a `nestbox` entry in `allsky/zephyr-shared/nav.js`.
+- **Page changes:** edit `~/projects/birdbox/site/index.html`, copy it to `birdbox/site/index.html`
+  here (the configMapGenerator hash rolls birdbox-web).
+- **Re-render a day** (e.g. after a detector fix): delete `public/days/<date>/` on the PV; the next
+  nightly run rebuilds it (catch-up window 14 days). It won't re-post that day's digest unless
+  the day is yesterday.
+- **Discord:** `#birdbox` via `DISCORD_WEBHOOK` in `birdbox-secrets`. Posts: one "first visit
+  today" (marker in `state/`), and the nightly digest for yesterday if it had any visits.
+
 ### indi-allsky (all-sky camera)
 
 `allsky/` is the web/SyncAPI side of indi-allsky, which the garden camera Pi uploads to. The

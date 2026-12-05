@@ -7,6 +7,8 @@ resources:
   - postgres.yaml
   - data-pv.yaml
   - watcher-deployment.yaml
+  - render-cronjob.yaml
+  - web.yaml
 configMapGenerator:
   # Region polygons (0-1 coordinates) for the watcher: entrance hole and floor;
   # walls = the rest. Mount 2 = hung outside 2026-12-01, drawn from the pinned day
@@ -16,3 +18,10 @@ configMapGenerator:
     namespace: birdbox
     files:
       - regions.json
+  # The Nest box tab page (zephyr.ecafe.org/nestbox/). Master copy:
+  # ~/projects/birdbox/site/index.html (github.com/ennui2342/birdbox); copy it here
+  # on change. Hash suffix kept: a new page rolls birdbox-web by itself.
+  - name: birdbox-site
+    namespace: birdbox
+    files:
+      - site/index.html

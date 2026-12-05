@@ -1,0 +1,197 @@
+# The birdbox renderer (source: github.com/ennui2342/birdbox, watcher/birdbox_watcher/render.py,
+# same image as the watcher). Two CronJobs, per SCHEDULE.md:
+#  - birdbox-render-live, every 15 min (near-live, exempt from the windows): today.json,
+#    latest.jpg, season.json for the zephyr.ecafe.org/nestbox/ tab, and one "first visit
+#    today" post to #birdbox.
+#  - birdbox-render-nightly, 02:10 in the 02:00-05:00 app jobs window (hard limit 45 min):
+#    finishes yesterday (portrait timelapse, nest frame, best clips from Frigate on the Mac,
+#    construction film) and posts the #birdbox digest.
+# Both write only DATA/public/ (served by birdbox-web) and DATA/state/. Idempotent: a missed
+# or failed run is caught up by the next.
+apiVersion: batch/v1
+kind: CronJob
+metadata:
+  name: birdbox-render-live
+  namespace: birdbox
+spec:
+  # Near-live and harmless to miss once: exempt from the windows (SCHEDULE.md).
+  schedule: "*/15 * * * *"
+  timeZone: Europe/London
+  concurrencyPolicy: Forbid
+  startingDeadlineSeconds: 300
+  successfulJobsHistoryLimit: 1
+  failedJobsHistoryLimit: 1
+  jobTemplate:
+    spec:
+      backoffLimit: 1
+      activeDeadlineSeconds: 600
+      # Sub-daily with no RWO PVC (the data PV is RWX): 1 h per LINT.md.
+      ttlSecondsAfterFinished: 3600
+      template:
+        metadata:
+          labels:
+            app: birdbox-render-live
+        spec:
+          restartPolicy: Never
+          affinity:
+            nodeAffinity:
+              preferredDuringSchedulingIgnoredDuringExecution:
+                - weight: 100
+                  preference:
+                    matchExpressions:
+                      - key: node-role.kubernetes.io/control-plane
+                        operator: DoesNotExist
+                # Keep video encoding off k8s-2 (Syncthing-loaded; see watcher-deployment.yaml).
+                - weight: 50
+                  preference:
+                    matchExpressions:
+                      - key: kubernetes.io/hostname
+                        operator: NotIn
+                        values: ["k8s-2"]
+          securityContext:
+            runAsUser: 10001
+            runAsGroup: 10001
+            runAsNonRoot: true
+          containers:
+            - name: render
+              image: ghcr.io/ennui2342/birdbox-watcher:1.20261205.10 # {"$imagepolicy": "flux-system:birdbox-watcher"}
+              command: ["python", "-m", "birdbox_watcher.render", "--live"]
+              env:
+                - name: BIRDBOX_MOUNT
+                  value: "2"
+                # First day of mount 2 (hung outside); earlier days are another camera position.
+                - name: BIRDBOX_MOUNT_SINCE
+                  value: "2026-12-01"
+                - name: BIRDBOX_CROP
+                  value: "656,608"
+                - name: BIRDBOX_DATA
+                  value: /data
+                - name: INFLUX_URL
+                  value: http://influxdb.monitoring.svc.cluster.local:8086
+                - name: PG_PASSWORD
+                  valueFrom:
+                    secretKeyRef:
+                      name: birdbox-secrets
+                      key: APP_DATABASE_PASSWORD
+                - name: PG_DSN
+                  value: postgresql://app:$(PG_PASSWORD)@birdbox-db:5432/birdbox
+                # Frigate on the Mac Studio (the camera hub): best clips are fetched from it.
+                - name: FRIGATE_URL
+                  value: http://192.168.0.100:5001
+                - name: DISCORD_WEBHOOK
+                  valueFrom:
+                    secretKeyRef:
+                      name: birdbox-secrets
+                      key: DISCORD_WEBHOOK
+                - name: BIRDBOX_PAGE_URL
+                  value: https://zephyr.ecafe.org/nestbox/
+                - name: TZ
+                  value: Europe/London
+              volumeMounts:
+                - name: data
+                  mountPath: /data
+              resources:
+                requests:
+                  cpu: 250m
+                  memory: 384Mi
+                limits:
+                  memory: 1Gi
+          volumes:
+            - name: data
+              persistentVolumeClaim:
+                claimName: birdbox-data
+---
+apiVersion: batch/v1
+kind: CronJob
+metadata:
+  name: birdbox-render-nightly
+  namespace: birdbox
+spec:
+  # Daily batch: app jobs window (SCHEDULE.md batch schedule row). 02:10 + 45 min limit
+  # = done by 02:55. The limit is a first estimate (one day ~5 min on a Pi, more on a
+  # catch-up): re-set it from measured run times after the first week.
+  schedule: "10 2 * * *"
+  timeZone: Europe/London
+  concurrencyPolicy: Forbid
+  startingDeadlineSeconds: 300
+  successfulJobsHistoryLimit: 1
+  failedJobsHistoryLimit: 1
+  jobTemplate:
+    spec:
+      backoffLimit: 1
+      activeDeadlineSeconds: 2700
+      # Daily: 7 days per LINT.md.
+      ttlSecondsAfterFinished: 604800
+      template:
+        metadata:
+          labels:
+            app: birdbox-render-nightly
+        spec:
+          restartPolicy: Never
+          affinity:
+            nodeAffinity:
+              preferredDuringSchedulingIgnoredDuringExecution:
+                - weight: 100
+                  preference:
+                    matchExpressions:
+                      - key: node-role.kubernetes.io/control-plane
+                        operator: DoesNotExist
+                # Keep video encoding off k8s-2 (Syncthing-loaded; see watcher-deployment.yaml).
+                - weight: 50
+                  preference:
+                    matchExpressions:
+                      - key: kubernetes.io/hostname
+                        operator: NotIn
+                        values: ["k8s-2"]
+          securityContext:
+            runAsUser: 10001
+            runAsGroup: 10001
+            runAsNonRoot: true
+          containers:
+            - name: render
+              image: ghcr.io/ennui2342/birdbox-watcher:1.20261205.10 # {"$imagepolicy": "flux-system:birdbox-watcher"}
+              command: ["python", "-m", "birdbox_watcher.render", "--nightly"]
+              env:
+                - name: BIRDBOX_MOUNT
+                  value: "2"
+                # First day of mount 2 (hung outside); earlier days are another camera position.
+                - name: BIRDBOX_MOUNT_SINCE
+                  value: "2026-12-01"
+                - name: BIRDBOX_CROP
+                  value: "656,608"
+                - name: BIRDBOX_DATA
+                  value: /data
+                - name: INFLUX_URL
+                  value: http://influxdb.monitoring.svc.cluster.local:8086
+                - name: PG_PASSWORD
+                  valueFrom:
+                    secretKeyRef:
+                      name: birdbox-secrets
+                      key: APP_DATABASE_PASSWORD
+                - name: PG_DSN
+                  value: postgresql://app:$(PG_PASSWORD)@birdbox-db:5432/birdbox
+                # Frigate on the Mac Studio (the camera hub): best clips are fetched from it.
+                - name: FRIGATE_URL
+                  value: http://192.168.0.100:5001
+                - name: DISCORD_WEBHOOK
+                  valueFrom:
+                    secretKeyRef:
+                      name: birdbox-secrets
+                      key: DISCORD_WEBHOOK
+                - name: BIRDBOX_PAGE_URL
+                  value: https://zephyr.ecafe.org/nestbox/
+                - name: TZ
+                  value: Europe/London
+              volumeMounts:
+                - name: data
+                  mountPath: /data
+              resources:
+                requests:
+                  cpu: 250m
+                  memory: 384Mi
+                limits:
+                  memory: 1Gi
+          volumes:
+            - name: data
+              persistentVolumeClaim:
+                claimName: birdbox-data

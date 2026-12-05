@@ -18,7 +18,8 @@
 #
 # Tabbed site (tm cf7463a1, 2026-12-04): / 302s to /allsky/ (landing page),
 # /weather/ is the weather Pi's Zephyr skin (proxied + cached by nginx),
-# /_site/ the shared CSS/tab bar. The All-sky page reads /weather/weather.json;
+# /_site/ the shared CSS/tab bar, /nestbox/ the bird box tab (birdbox-web, proxied by
+# nginx; 2026-12-05). The All-sky page reads /weather/weather.json;
 # the old top-level /weather.json route was dropped 2026-12-05 (tm 02db55f4).
 #
 # Known consequence of GET/HEAD-only: the gallery/imageviewer/videoviewer
@@ -40,6 +41,7 @@ spec:
         Path(`/`) ||
         Path(`/allsky`) || Path(`/allsky/`) ||
         Path(`/weather`) || PathPrefix(`/weather/`) ||
+        Path(`/nestbox`) || PathPrefix(`/nestbox/`) ||
         PathPrefix(`/_site/`) ||
         PathRegexp(`^/indi-allsky/?$`) ||
         PathRegexp(`^/indi-allsky/(static|images)/`) ||

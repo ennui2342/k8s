@@ -7,7 +7,8 @@
 (function () {
   var TABS = [
     { id: "allsky", href: "/allsky/", label: "All-sky" },
-    { id: "weather", href: "/weather/", label: "Weather" }
+    { id: "weather", href: "/weather/", label: "Weather" },
+    { id: "nestbox", href: "/nestbox/", label: "Nest box" }
   ];
 
   function el(tag, attrs, text) {
