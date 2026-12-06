@@ -103,11 +103,11 @@
 
 - workload: botkube/Deployment/botkube
   strategy: frozen-rebuild
-  patched_image: 127.0.0.1:30500/botkube:v1.14.0-patched-20261202
+  patched_image: 127.0.0.1:30500/botkube:v1.14.0-patched-20261206
   upstream_image: ghcr.io/kubeshop/botkube:v1.14.0
   build_recipe: trivy/patched-images/botkube/Dockerfile
-  reason: "OS CVEs in the Alpine 3.18.9 base (openssh, git, musl, ...); botkube upstream inactive since v1.14.0 (2024-11-13), no newer release exists. Rebuilt 2026-12-02 (tm 3cf1edad): OS layer now clean (7 CRITICAL cleared, openssh 9.3_p2-r4). Residual 2 CRITICAL + 54 HIGH are in the botkube-agent Go binary (grpc 1.59.0, Go stdlib 1.21.13, x/crypto, golang-jwt, ...), which no package upgrade can reach"
-  patched_date: "2026-12-02"
+  reason: "Rebased 2026-12-06 (tm 023150c4) onto alpine:3.25.0: upstream's Alpine 3.18.9 base is EOL (trivy EOSL), so the fork now copies the unchanged, statically linked v1.14.0 botkube-agent out of the upstream image onto a supported Alpine (git + openssh-client, uid/gid 1001, same entrypoint). OS layer 0 CRITICAL / 0 HIGH, not EOSL. Rebase again onto a newer Alpine before 3.25 goes EOL (2028-11). The Go-binary residual is unchanged (tm d902aaf8). Previous reason: OS CVEs in the Alpine 3.18.9 base (openssh, git, musl, ...); botkube upstream inactive since v1.14.0 (2024-11-13), no newer release exists. Rebuilt 2026-12-02 (tm 3cf1edad): OS layer now clean (7 CRITICAL cleared, openssh 9.3_p2-r4). Residual 2 CRITICAL + 54 HIGH are in the botkube-agent Go binary (grpc 1.59.0, Go stdlib 1.21.13, x/crypto, golang-jwt, ...), which no package upgrade can reach"
+  patched_date: "2026-12-06"
   critical: 7
   high: 0
 
