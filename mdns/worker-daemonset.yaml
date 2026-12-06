@@ -38,10 +38,16 @@ spec:
               mountPath: /sys
       containers:
         - name: mdns-repeater
-          image: 127.0.0.1:30500/mdns-repeater:latest-patched
+          image: 127.0.0.1:30500/mdns-repeater:1.20261206.0032
           imagePullPolicy: IfNotPresent
           command: ["/bin/mdns-repeater"]
           args: ["-f", "eth0", "cni0"]
+          resources:
+            requests:
+              cpu: 10m
+              memory: 16Mi
+            limits:
+              memory: 64Mi
           securityContext:
             privileged: true
       volumes:

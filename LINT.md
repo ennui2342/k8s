@@ -399,7 +399,8 @@ under the tasks below). Found live 2026-10-15:
   there's no behaviour change. Note that `:latest` had already moved on to v5.17.1 upstream. Any
   bump past v5.16.0 is a separate, deliberate upgrade.
 - `mdns/worker-daemonset.yaml`: `127.0.0.1:30500/mdns-repeater:latest-patched`. Already
-  ticketed as `f9bd4e02`.
+  ticketed as `f9bd4e02`. Fixed 2026-12-06 (tm `05dee637`): rebuilt from source on Alpine 3.25,
+  pinned to `1.20261206.0032`.
 - `ring-mqtt/ring-mqtt.yaml`: `127.0.0.1:30500/ring-mqtt:latest-patched`. Already ticketed as
   `6892ffca`.
 
