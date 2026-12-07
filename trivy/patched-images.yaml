@@ -73,13 +73,13 @@
 
 - workload: home-assistant/Deployment/ring-mqtt
   strategy: frozen-rebuild
-  patched_image: 127.0.0.1:30500/ring-mqtt:5.9.3-patched-20261202
+  patched_image: 127.0.0.1:30500/ring-mqtt:5.9.3-patched-20261207
   upstream_image: tsightler/ring-mqtt:5.9.3
   build_recipe: trivy/patched-images/ring-mqtt/Dockerfile
-  reason: "Alpine base CVEs (brotli, c-ares, curl, openssl, musl, zlib, ...). Rebuilt 2026-12-02 (tm b7ee3bd6) and pinned: the fork was latest-patched on tsightler/ring-mqtt:latest until then (tm 6892ffca); the running app was already 5.9.3 (package.json), upstream's newest release (2026-03-09, not rebuilt since), so no app version change. apk upgrade takes the base Alpine 3.23 to 3.23.8 packages (brotli-libs 1.2.1-r0, c-ares 1.34.9-r0, curl 8.23.0-r0, libssl3 3.5.10-r0, musl 1.2.5-r24, zlib 1.4-r0). Local trivy (aquasec/trivy:latest, --ignore-unfixed) scan: os-pkgs 1 CRITICAL + 60 HIGH on the old latest-patched -> 0 + 0 on this build. Residual 8 CRITICAL + 114 HIGH are Node.js lang-pkgs, unchanged by the rebuild: 4 CRITICAL + 50 HIGH in the app's own node_modules (/app/ring-mqtt, fixed only by a ring-mqtt release) and 4 CRITICAL + 64 HIGH in the npm CLI bundled with the base image (/usr/local/lib/node_modules/npm), out of scope for an apk-upgrade fork."
-  patched_date: "2026-12-02"
-  critical: 1
-  high: 60
+  reason: "Rebuilt 2026-12-07 (tm 014ebd53, cve-scanner): the 20261202 build scanned os-pkgs 0+0 but had 8 CRITICAL + 130 HIGH fixable Node lang-pkg CVEs (scanner: 4 CRITICAL + 67 HIGH unique), which an apk upgrade alone can never fix and upstream has no newer release for (5.9.3, 2026-03-09, still newest; tsightler/ring-mqtt latest == 5.9.3). Recipe extended: (1) the npm CLI bundled with the node 22.22.1 base upgraded 10.9.4 -> 11.21.3 (npm 12 needs node >= 22.22.2); ring-mqtt never runs npm (the s6 run script only prints npm -v); (2) /app/ring-mqtt `npm update` within package.json semver ranges (no major moves: @tsightler/ring-client-api 14.3.1-beta.0 -> beta.1, which upstream-side is dependabot bumps only; aedes 1.0.0 -> 1.2.0; body-parser 2.4.0; express 5.3.0; mqtt 5.17.0; js-yaml 4.3.3; date-fns 4.4.0; plus transitive undici/protobufjs/ws/tar/systeminformation/lodash etc.), then `npm prune --omit=dev` (eslint toolchain, unused at runtime). Local trivy (aquasec/trivy:latest, --ignore-unfixed, arm64): os-pkgs 0+0, lang-pkgs 0 CRITICAL + 39 HIGH, all tar 7.5.x whose fix is tar 8.x (a major: app/ring-mqtt tar 7.5.24 via ring-client-api/camera-utils, 19 HIGH; npm 11 bundled tar 7.5.22, 20 HIGH). Those clear only with a ring-mqtt/npm release on tar 8. Previous reason: Alpine base CVEs (brotli, c-ares, curl, openssl, musl, zlib, ...). Rebuilt 2026-12-02 (tm b7ee3bd6) and pinned: the fork was latest-patched on tsightler/ring-mqtt:latest until then (tm 6892ffca); the running app was already 5.9.3 (package.json), upstream's newest release (2026-03-09, not rebuilt since), so no app version change. apk upgrade takes the base Alpine 3.23 to 3.23.8 packages (brotli-libs 1.2.1-r0, c-ares 1.34.9-r0, curl 8.23.0-r0, libssl3 3.5.10-r0, musl 1.2.5-r24, zlib 1.4-r0). Local trivy (aquasec/trivy:latest, --ignore-unfixed) scan: os-pkgs 1 CRITICAL + 60 HIGH on the old latest-patched -> 0 + 0 on this build. Residual 8 CRITICAL + 114 HIGH are Node.js lang-pkgs, unchanged by the rebuild: 4 CRITICAL + 50 HIGH in the app's own node_modules (/app/ring-mqtt, fixed only by a ring-mqtt release) and 4 CRITICAL + 64 HIGH in the npm CLI bundled with the base image (/usr/local/lib/node_modules/npm), out of scope for an apk-upgrade fork."
+  patched_date: "2026-12-07"
+  critical: 8
+  high: 91
 
 - workload: "default/StatefulSet/web (nginx container), allsky/Deployment/allsky-web (nginx sidecar)"
   strategy: frozen-rebuild

@@ -25,7 +25,7 @@ spec:
                     operator: DoesNotExist
       containers:
       - name: ring-mqtt
-        image: 127.0.0.1:30500/ring-mqtt:5.9.3-patched-20261202
+        image: 127.0.0.1:30500/ring-mqtt:5.9.3-patched-20261207
         imagePullPolicy: IfNotPresent
         ports:
         - containerPort: 8554
