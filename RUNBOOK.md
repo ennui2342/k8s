@@ -987,12 +987,13 @@ scrape once the wiki started blocking bots. Two things to know, from Mark (2026-
   two. `refresh.py` fails on purpose when the newest dump is over `MAX_BACKUP_AGE_DAYS` (14) old,
   which raises `KubeJobFailed` and a health-monitor task. A first or second missed week is
   "keep an eye on it", not a fault: last week's data stays live, and the next Monday 02:00 run picks up
-  a new- **The folder can move without notice**, and the refresh follows it. ISFDB keeps the current
+  a new dump if one has been posted.
+- **The folder can move without notice**, and the refresh follows it. ISFDB keeps the current
   folder's link on <https://isfdb.blogspot.com/p/backups.html> (since 2026-12-05). When
   `BACKUPS_FOLDER_ID` has nothing newer than 14 days (or can't be listed), `refresh.py` reads that
   page: if it still links to the same folder, it's a gap (above) and the run fails with "page still
   links to this folder"; if it links to a new folder with a fresh dump, the run uses it and posts
-  "ISFDB's backups have moved" to `#homelab`. Then update `BACKUPS_FOLDER_ID` in
+  "ISFDB's backups have moved" to `#opsimath`. Then update `BACKUPS_FOLDER_ID` in
   `~/projects/isfdb-adapter/refresh.py` and rebuild, so runs stop taking the detour. If the page
   itself can't be read or parsed, the error says so: check the page by hand (isfdb-adapter PR 14,
   tm `353ccc90`; until that's deployed, a move still needs the manual update).
