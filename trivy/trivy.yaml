@@ -272,16 +272,18 @@ data:
 
     def get_tasks():
         # Non-closed tasks only (open + wait) — matches the API's default scope.
+        # An unreadable tm must fail the Job (KubeJobFailed -> a task), never
+        # read as "no tasks": that would re-file every finding as a duplicate.
         r = subprocess.run(['curl', '-sf', f'{TM_API}/tasks'], capture_output=True, text=True)
         if r.returncode != 0:
-            print('Warning: could not fetch existing tasks from tm', file=sys.stderr)
-            return []
+            print('Could not fetch existing tasks from tm', file=sys.stderr)
+            sys.exit(1)
         try:
             data = json.loads(r.stdout)
-            return data if isinstance(data, list) else data.get('tasks', [])
+            return data if isinstance(data, list) else data['tasks']
         except Exception as e:
-            print(f'Warning: could not parse task list: {e}', file=sys.stderr)
-            return []
+            print(f'Could not parse task list from tm: {e}', file=sys.stderr)
+            sys.exit(1)
 
     def create_task(text):
         if DRY_RUN:
@@ -336,8 +338,11 @@ data:
         sys.exit(1)
 
     # --- Load patched-images tracking/exceptions file ---
+    # patched_loaded: only a file actually read can say a fork was retired.
+    patched_loaded = False
     try:
         patched_entries = yaml.safe_load(open(PATCHED_IMAGES_PATH)) or []
+        patched_loaded = True
     except FileNotFoundError:
         patched_entries = []
     except Exception as e:
@@ -556,10 +561,13 @@ data:
         if update_task(existing['id'], full_text):
             updated_findings.append(f"{image}: {sev_str}")
 
-    # --- Auto-close open tasks for images no longer flagged ---
+    # --- Auto-close tasks for images no longer flagged ---
+    # §wait tasks too: §wait means "don't rewrite or re-file", not "never
+    # close". A task parked on another repo's PR or a human's rebuild must
+    # close when the fix lands, or it waits forever (18 did, 2026-12-08).
     closed_findings = []
     for t in cve_scanner_tasks:
-        if t.get('status') != 'open':
+        if t.get('status') not in ('open', 'wait'):
             continue
         # Non-greedy: image itself may contain a space before its "(distro)" suffix,
         # e.g. "telegraf:1.38.3-patched (debian 12.13)" — stop at " — <digit>" instead.
@@ -676,7 +684,14 @@ data:
             print(f'Skipping EOL {image}: already tracked in {existing["id"]} ({existing.get("status")})')
     for t in cve_scanner_tasks:
         m = re.match(r'^Replace EOL base of (.+?) \(', t.get('text', ''))
-        if not m or t.get('status') != 'open' or m.group(1) in eosl_seen:
+        if not m or t.get('status') not in ('open', 'wait') or m.group(1) in eosl_seen:
+            continue
+        # Same rule as above: not scanned is not clean.
+        wl_m = re.search(r'^\* Workloads: (.+)$', t['text'], re.M)
+        task_wls = set(wl_m.group(1).split(', ')) if wl_m else set()
+        ref = m.group(1)
+        if ref in unscanned or task_wls & unscanned or (own_workloads is None and ref.startswith(OWN_PREFIXES)):
+            print(f'Keeping {t["id"]} open: {ref} was not scanned this run')
             continue
         print(f'Auto-closing {t["id"]}: {m.group(1)} no longer on an EOL base')
         if update_task(t['id'], set_status(t['text'] + '\n* Resolved: no longer on an end-of-life OS as of this scan', 'closed')):
@@ -709,50 +724,62 @@ data:
         if update_task(unscanned_task['id'], set_status(unscanned_task['text'] + '\n* Resolved: every image scanned this run', 'closed')):
             closed_findings.append('every image scanned again')
 
-    # --- Discord summary: what changed this run, not everything outstanding ---
-    # Confirmed live 2026-08-03: the old version listed every currently-vulnerable
-    # image every week regardless of whether anything was new, making the message
-    # indistinguishable from "nothing to see here" noise even on a genuinely quiet
-    # run (13 of 13 tracked images unchanged/already-triaged that week). Skips and
-    # tracked-fork suppressions are deliberately left out — they're unchanged
-    # state already visible in tm, not something this run found.
-    if DRY_RUN:
-        print(f'DRY_RUN: {len(new_findings)} new, {len(updated_findings)} updated, '
-              f'{len(closed_findings)} closed, {len(deferred)} deferred; Discord not posted')
-    elif new_findings or updated_findings or closed_findings or deferred:
-        lines = ['**Weekly CVE Scan** — changes this run']
-        if new_findings:
-            lines.append(f'\n🆕 New ({len(new_findings)}):')
-            lines += [f'• {f}' for f in new_findings]
-        if updated_findings:
-            lines.append(f'\n♻️ CVE set changed ({len(updated_findings)}):')
-            lines += [f'• {f}' for f in updated_findings]
-        if closed_findings:
-            lines.append(f'\n✅ Resolved, no longer flagged ({len(closed_findings)}):')
-            lines += [f'• {f}' for f in closed_findings]
-        if deferred:
-            lines.append(f'\n⏳ {len(deferred)} more image(s) deferred to next week (max {MAX_NEW_TASKS} new tasks per run)')
-        message = '\n'.join(lines)[:2000]
-
-        r = subprocess.run(
-            ['curl', '-sf', '-X', 'POST', webhook,
-             '-H', 'Content-Type: application/json',
-             '-d', json.dumps({'username': 'k8s homelab', 'content': message})],
-            capture_output=True
-        )
-        if r.returncode != 0:
-            print('Discord notification failed', file=sys.stderr)
-        else:
-            print('Discord notification sent')
-    else:
-        print('No changes this run — skipping Discord notification')
-
     # --- Reconciliation: has upstream caught up with any tracked fork? ---
     reconcile_tasks = [t for t in existing_tasks if '<cli.reconcile-scanner' in t.get('text', '')]
+
+    # Closing reconcile tasks. Each names one workload, one action and one
+    # target tag, and until 2026-12-08 none was ever closed, so a fork rebased
+    # past v1.104 still had its v1.104 task open months later. Closed when:
+    # a fresher action for the same workload exists (superseded), the fork's
+    # upstream is already at or past the target tag (done), or the workload
+    # left patched-images.yaml (fork retired).
+    RECONCILE_RE = re.compile(r'^(?:Revert (.+?) to upstream (\S+) — '
+                              r'|Upgrade (.+?) to newer upstream (\S+) — '
+                              r'|Rebase (.+?) onto newer upstream (\S+) — )')
+
+    def reconcile_target(t):
+        m = RECONCILE_RE.match(t.get('text', ''))
+        if not m:
+            return None, None
+        g = [x for x in m.groups() if x is not None]
+        return g[0], g[1]
+
+    def version_key(tag):
+        # Leading dotted number only ("v1.104.1-patched" -> (1, 104, 1)); None
+        # for anything else ("latest"), which is then never compared.
+        m = re.match(r'^v?(\d+(?:\.\d+)*)', tag)
+        return tuple(int(x) for x in m.group(1).split('.')) if m else None
+
+    def close_reconcile(t, why):
+        workload, target = reconcile_target(t)
+        print(f'Closing reconcile task {t["id"]}: {why}')
+        if update_task(t['id'], set_status(t['text'] + f'\n* Closed: {why}', 'closed')):
+            closed_findings.append(f'{workload}: {target} task closed ({why})')
+        reconcile_tasks.remove(t)
+
+    def supersede(workload, want_prefix):
+        for t in list(reconcile_tasks):
+            wl, target = reconcile_target(t)
+            if wl == workload and not t['text'].startswith(want_prefix):
+                close_reconcile(t, f'superseded by "{want_prefix.rstrip(" —")}"')
+
+    def file_reconcile(text):
+        if create_task(text):
+            new_findings.append(text.split(' !', 1)[0])
+
     for idx, entry in enumerate(patched_entries):
         upstream = entry.get('upstream_image')
         if not upstream:
             continue
+        workload = entry.get('workload', 'unknown')
+        up_key = version_key(upstream.rsplit(':', 1)[-1])
+        for t in list(reconcile_tasks):
+            wl, target = reconcile_target(t)
+            if wl != workload or t['text'].startswith('Revert '):
+                continue
+            t_key = version_key(target.rsplit(':', 1)[-1])
+            if up_key and t_key and t_key <= up_key:
+                close_reconcile(t, f'fork already rebased onto {upstream}')
         report_path = os.path.join(RECONCILE_DIR, f'{idx}.json')
         if not os.path.exists(report_path):
             print(f'Warning: no reconcile scan output for entry {idx} ({upstream})', file=sys.stderr)
@@ -782,11 +809,11 @@ data:
         # first check, since nothing requires current to have improved.
         baseline = entry.get('critical', 0) + entry.get('high', 0)
         current = crit + high
-        workload = entry.get('workload', 'unknown')
         print(f'Reconcile check: {upstream} now {crit} CRITICAL + {high} HIGH (was {baseline} when forked)')
 
         if current == 0:
             prefix = f"Revert {workload} to upstream {upstream} — "
+            supersede(workload, prefix)
             if find_task(prefix, reconcile_tasks) is not None:
                 continue  # already filed, awaiting the specialist
 
@@ -799,7 +826,7 @@ data:
                 f"* Fork reason was: {entry.get('reason', 'unknown')}\n"
                 f"* Strategy: {entry.get('strategy', 'unknown')}"
             )
-            create_task(text)
+            file_reconcile(text)
             continue
 
         # Pinned tag hasn't caught up on its own — but discover.sh may have
@@ -842,6 +869,7 @@ data:
 
         if n_current == 0:
             prefix = f"Upgrade {workload} to newer upstream {repo}:{newest_tag} — "
+            supersede(workload, prefix)
             if find_task(prefix, reconcile_tasks) is not None:
                 continue  # already filed, awaiting the specialist
 
@@ -857,7 +885,7 @@ data:
                 f"from {upstream.rsplit(':', 1)[-1]} to {newest_tag} for breaking changes "
                 f"before adopting it, same as any other upgrade"
             )
-            create_task(text)
+            file_reconcile(text)
         else:
             # Genuinely better than what's pinned now, but not fully clean —
             # silently dropping this (as opposed to the n_current == 0 case
@@ -869,6 +897,7 @@ data:
             # it (Gate D's "build a new patched image" flow), not a plain
             # revert.
             prefix = f"Rebase {workload} onto newer upstream {repo}:{newest_tag} — "
+            supersede(workload, prefix)
             if find_task(prefix, reconcile_tasks) is not None:
                 continue  # already filed, awaiting the specialist
 
@@ -887,7 +916,53 @@ data:
                 f"updated) and update the patched-images.yaml entry's upstream_image/"
                 f"patched_image/critical/high to match — this replaces the fork, it doesn't remove it"
             )
-            create_task(text)
+            file_reconcile(text)
+
+    if patched_loaded:
+        tracked = {e.get('workload') for e in patched_entries}
+        for t in list(reconcile_tasks):
+            wl, _ = reconcile_target(t)
+            if wl is not None and wl not in tracked:
+                close_reconcile(t, 'workload no longer in patched-images.yaml (fork retired)')
+
+    # --- Discord summary: what changed this run, not everything outstanding ---
+    # Confirmed live 2026-08-03: the old version listed every currently-vulnerable
+    # image every week regardless of whether anything was new, making the message
+    # indistinguishable from "nothing to see here" noise even on a genuinely quiet
+    # run (13 of 13 tracked images unchanged/already-triaged that week). Skips and
+    # tracked-fork suppressions are deliberately left out — they're unchanged
+    # state already visible in tm, not something this run found.
+    if DRY_RUN:
+        print(f'DRY_RUN: {len(new_findings)} new, {len(updated_findings)} updated, '
+              f'{len(closed_findings)} closed, {len(deferred)} deferred; Discord not posted')
+    elif new_findings or updated_findings or closed_findings or deferred:
+        lines = ['**Weekly CVE Scan** — changes this run']
+        if new_findings:
+            lines.append(f'\n🆕 New ({len(new_findings)}):')
+            lines += [f'• {f}' for f in new_findings]
+        if updated_findings:
+            lines.append(f'\n♻️ CVE set changed ({len(updated_findings)}):')
+            lines += [f'• {f}' for f in updated_findings]
+        if closed_findings:
+            lines.append(f'\n✅ Closed ({len(closed_findings)}):')
+            lines += [f'• {f}' for f in closed_findings]
+        if deferred:
+            lines.append(f'\n⏳ {len(deferred)} more image(s) deferred to next week (max {MAX_NEW_TASKS} new tasks per run)')
+        message = '\n'.join(lines)[:2000]
+
+        r = subprocess.run(
+            ['curl', '-sf', '-X', 'POST', webhook,
+             '-H', 'Content-Type: application/json',
+             '-d', json.dumps({'username': 'k8s homelab', 'content': message})],
+            capture_output=True
+        )
+        if r.returncode != 0:
+            print('Discord notification failed', file=sys.stderr)
+        else:
+            print('Discord notification sent')
+    else:
+        print('No changes this run — skipping Discord notification')
+
 ---
 apiVersion: v1
 kind: PersistentVolumeClaim

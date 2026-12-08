@@ -184,7 +184,7 @@ At most 25 new tasks per run, worst first (sized to the orchestrator's ~7 upgrad
 how many). `DRY_RUN=1` on the notify container reads tm and prints what it would do without
 filing or posting, for testing changes against a real scan.
 
-`§wait` on any of these tasks means "triaged, leave it": the scanner won't rewrite it.
+`§wait` on any of these tasks means "triaged, leave it": the scanner won't rewrite or re-file it, but it still closes it once the image is no longer flagged (or, for a reconcile task, once a newer task replaces it, the fork is already rebased past its tag, or the fork is retired). Until 2026-12-08 `§wait` tasks were never closed, so a task parked on another repo's PR stayed open after the fix shipped. If tm can't be read, the scanner fails the Job rather than treating it as "no tasks".
 
 ## What isn't covered yet
 
