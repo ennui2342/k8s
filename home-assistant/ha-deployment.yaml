@@ -32,7 +32,7 @@ spec:
                     operator: DoesNotExist
       containers:
       - name: homeassistant
-        image: 127.0.0.1:30500/home-assistant:2026.11-patched-20261203
+        image: 127.0.0.1:30500/home-assistant:2026.12-patched-20261208
         imagePullPolicy: IfNotPresent
         ports:
           - containerPort: 8123

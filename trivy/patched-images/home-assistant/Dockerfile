@@ -1,47 +1,30 @@
-# Rebuilt 2026-12-03 (tm 5e87e315, cve-scanner): the 20261110 build had
-# drifted to 1 CRITICAL + 60 HIGH fixable Alpine os-pkg CVEs (git, krb5-libs,
-# ...). Same recipe, FROM now pinned to the patch tag 2026.11.3 (was the
-# floating 2026.11, which upstream moves on every patch release) so the build
-# is reproducible. 2026.11.1 -> 2026.11.3 is bugfix-only (GitHub release
-# notes): MQTT reload/unsubscribe fixes, webostv/tasmota/tuya/go2rtc fixes,
-# modbus-connection 4.12.8, input_text.set_value pattern check (no input_text
-# patterns in /config), frontend 20261028.8. No breaking changes.
-# Rebased 2026-11-10 onto upstream 2026.11 (was 2026.10; task 348ef1bf,
-# reconcile-scanner: plain 2026.11 scans at 1 CRITICAL + 42 HIGH vs
-# 2026.10's 8 CRITICAL + 121 HIGH — better but not clean). apk upgrade closes
-# the Alpine-base gap again (see trivy/patched-images.yaml's entry for the
-# local trivy before/after os-pkgs counts).
-# Changelog 2026.10->2026.11 reviewed (official release-notes "Backward-
-# incompatible changes" section, https://www.home-assistant.io/blog/2026/11/04/release-202611/).
-# Applicable-in-principle items, all checked live and needing no edit:
-# - HACS -> built-in Marketplace: HA auto-migrates HACS on first start and
-#   DELETES custom_components/hacs + its files (one-way). Installed content
-#   (foxess_modbus, waste_collection_schedule, frigate, the foxess charge-
-#   period card) stays installed; /hacsfiles/ resource paths keep working
-#   (configuration.yaml's YAML-mode lovelace resource still uses it — a repair
-#   will suggest /local/community/, cosmetic). No integration_entities('hacs')
-#   templates anywhere. Pre-upgrade backup of custom_components + .storage at
-#   /config/bak/pre-2026.11-hacs-storage-20261110.tgz in case of rollback.
-# - Entity naming rework / Tuya child channel devices: display-name only,
-#   entity IDs unchanged; no friendly_name templates in automations/scripts.
-# - Sun/calendar trigger signed offset: the one sun.sunrise trigger sets an
-#   explicit offset_type (still honored, PR #184855); the other is legacy
-#   `trigger: sun` with an already-signed offset.
-# - MQTT entities without unique_id lose device config: the only YAML MQTT
-#   entity has a unique_id.
-# - Auth client-id check for public/Tailscale IPs: access is via domain names.
-# - Python deps folder: container env is unaffected.
-# - Ring entity removals: no `ring` config entry (front_door_* come from
-#   ring-mqtt via MQTT discovery). No telegram/smtp/nanoleaf/unifiprotect/
-#   zwave/matter/etc. in core.config_entries (now also includes esphome).
-# - SMOKE-TEST BREAK, fixed forward: foxess_modbus 1.15.0's sensor platform
-#   failed on 2026.11 (IntegrationSensor now requires device_class). Upgraded
-#   to foxess_modbus v1.16.0 (#1294 fixes exactly this) on the config PVC;
-#   1.15.0 kept at /config/bak/foxess_modbus-1.15.0-20261110.
-# Previous rebase (2026-10-08 onto 2026.10, task c920a827): see git history
-# and patched-images.yaml's reason field for the 2026.9->2026.10 review.
+# Rebased 2026-12-08 onto upstream 2026.12.1 (tm 55e37492 cve-scanner +
+# 3638a40a reconcile-scanner). The 2026.11.3 fork's residual 1 CRITICAL +
+# 35 HIGH were lang-pkgs (authlib, semver, go2rtc, ...); plain 2026.12.1
+# already ships authlib/semver/go2rtc fixes. apk upgrade closes the Alpine
+# 3.24.3 os-pkgs again (plain: 13 CRITICAL + 176 HIGH). New step: pip
+# 26.2.2 -> 26.3, whose _vendor/ carries msgpack 1.2.4 and urllib3 2.8.0
+# (26.2.2 vendored msgpack 1.1.2 / urllib3 2.7.0: 4 HIGH). HA installs
+# integration requirements with uv, not pip; HA pins uv, not pip. Residual
+# (oauthlib 3.3.1 -> 4.0 major, pip's vendored setuptools 70.3.0, tempio
+# gobinary) see trivy/patched-images.yaml.
+# Changelog 2026.11.3 -> 2026.12.1 reviewed (release notes "Backward-
+# incompatible changes", https://www.home-assistant.io/blog/2026/12/02/release-202612/):
+# - Tuya empty unit -> no unit: only tuya entity is light.reading_light;
+#   no empty-unit rows in statistics_meta.
+# - ESPHome timers move to timer list entity: no assist_satellite entities.
+# - Utility Meter 28-day offset migration: no utility_meter entries.
+# - Recorder URL-decoding of db name: no recorder db_url (default SQLite).
+# - Custom-integration flows returning plain string types now TypeError:
+#   grep of custom_components (foxess_modbus 1.16.0, frigate 5.15.7,
+#   octopus_energy 19.3.0, solcast_solar 4.6.4, waste_collection_schedule
+#   2.36.0) found none.
+# - Everything else (AccuWeather, AprilAire, Bitcoin, BSB-LAN, Crownstone,
+#   Fitbit, HomeKit Device, Matter, UniFi, Z-Wave, ZHA, ...) not configured.
+# Older rebase history: git log of this file and patched-images.yaml.
 # NOTE: base image's Config.User is empty (defaults to root), so `USER root`
 # below is a no-op but kept for parity with the established recipe pattern.
-FROM homeassistant/home-assistant:2026.11.3
+FROM homeassistant/home-assistant:2026.12.1
 USER root
-RUN apk update && apk upgrade --no-cache
+RUN apk update && apk upgrade --no-cache \
+ && python3 -m pip install --no-cache-dir --upgrade "pip==26.3"
