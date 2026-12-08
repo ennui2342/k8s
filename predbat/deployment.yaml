@@ -36,7 +36,7 @@ spec:
         - name: predbat
           # Plain upstream, pinned release. No Flux image automation on purpose: Predbat ships
           # several releases a week, so upgrades are deliberate (bump this tag by hand).
-          image: nipar44/predbat_addon:v9.10.0
+          image: nipar44/predbat_addon:v9.10.6
           imagePullPolicy: IfNotPresent
           ports:
             - name: web
