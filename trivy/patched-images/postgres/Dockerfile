@@ -1,3 +1,7 @@
+# Rebuilt 2026-12-08 (tm 1df0b55a), same recipe and base: picks up openssl
+# 3.5.10-1~deb13u1 from trixie-security (CVE-2026-107494, CVE-2026-124709).
+# Debian layer 0 CRITICAL / 0 HIGH again; gosu residual tracked in tm a8935961.
+#
 # Rebased 2026-12-02 onto postgres:18.7-trixie (tm 0566980a). The 18.6 fork
 # had drifted to 4 CRITICAL + 55 HIGH fixable Debian 13.6 CVEs; plain
 # 18.7-trixie (Debian 13.8) still ships zstd/libzstd1 1.5.7+dfsg-1 (2 HIGH,
