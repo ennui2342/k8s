@@ -32,11 +32,18 @@ spec:
                     operator: DoesNotExist
       containers:
         - name: registry
-          image: registry:2
+          # registry:3 since 2026-12-09 (tm 092fd102, 32ccb331): registry:2 is
+          # distribution 2.8.3 on EOL Alpine 3.18 with Go stdlib CVEs, and 2.x is
+          # finished upstream. Same filesystem layout and port; v3 reads 2.x data
+          # as is (tested locally first). Its config moved to
+          # /etc/distribution/config.yml, which we don't override.
+          image: registry:3.1.2
           ports:
             - containerPort: 5000
               name: http
           env:
+            - name: REGISTRY_LOG_LEVEL
+              value: info  # v3's built-in config logs at debug, every request into Loki
             - name: REGISTRY_STORAGE_DELETE_ENABLED
               value: "true"  # needed to run `registry garbage-collect` later; see RUNBOOK.md
           volumeMounts:

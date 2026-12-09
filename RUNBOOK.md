@@ -795,7 +795,7 @@ To update a custom dashboard: edit in the UI, export the JSON, update the Config
 
 ### Local container registry
 
-`registry/deployment.yaml` deploys `registry:2` (NFS-backed PVC, NodePort 30500) as the
+`registry/deployment.yaml` deploys `registry:3.1.2` (`registry:2` until 2026-12-09; NFS-backed PVC, NodePort 30500) as the
 target for locally-built custom/CVE-patched images going forward, replacing the `docker
 save` / `scp` / `k3s ctr images import` workflow used throughout this repo's history (see
 `### ISFDB mirror` below, and every entry in
@@ -885,7 +885,7 @@ docker run --rm -v /tmp/image.tar:/image.tar \
 Check `docker ps` for anything without a restart policy before ever restarting Docker
 Desktop for an unrelated reason, same caution as the containerd-trust step above.
 
-Registry storage has no automatic garbage collection — `registry:2` never deletes old
+Registry storage has no automatic garbage collection — the registry never deletes old
 tags/layers on its own. Not a problem yet at this repo's current image count/churn, but
 worth knowing before the 20Gi PVC fills up someday (`registry garbage-collect`, run inside
 the pod, is the standard fix — `REGISTRY_STORAGE_DELETE_ENABLED=true` is already set to
