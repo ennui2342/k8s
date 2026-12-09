@@ -1810,3 +1810,26 @@ indefinitely.
 
 When patching a new image by hand outside the automated flow, add the corresponding entry and
 Dockerfile yourself so it doesn't fall off this tracking going forward.
+
+#### Weekly refresh (`patched-refresh`)
+
+Every Monday at 21:50 the aswarm pipeline `/Volumes/SSD/pipelines/patched-refresh.yaml` runs
+`trivy/patched-images/refresh.py` from its own clone of main (`~/Library/Caches/patched-refresh/k8s`).
+For each `frozen-rebuild` entry with a `build_recipe` it scans the deployed tag on the Mac with the
+cve-scanner's own trivy image, rebuilds the recipe (`--pull --no-cache`, arm64), keeps the rebuild
+only if it has fewer fixable CRITICAL/HIGH, and from 22:00 pushes it, retags the `image:`/`tag:`
+lines and the `patched-images.yaml` entry, commits to main, waits up to 40 min for the old pods to
+be replaced by Ready new ones, and reverts the bump if they aren't. Open `Update <fork>` tasks are
+`§started` while it runs, then closed (clean), or reopened with a note (no better, residual, build
+failed). Failures file their own tasks and every run posts to `#homelab`. Log:
+`~/Library/Logs/patched-refresh/`.
+
+By hand (e.g. after changing a recipe), from any checkout:
+
+```bash
+DRY_RUN=1 ONLY=postgres /opt/homebrew/bin/python3 trivy/patched-images/refresh.py   # build + scan, change nothing
+ONLY=postgres NO_WAIT=1 /opt/homebrew/bin/python3 trivy/patched-images/refresh.py   # deploys now: daytime needs a reason
+```
+
+`auto_refresh: false` on an entry opts it out (kustomize-controller: a broken Flux controller
+couldn't apply its own revert).

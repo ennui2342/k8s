@@ -78,7 +78,12 @@ our own image tags, belongs to Flux, and this repo's Dependabot ignores `ghcr.io
    Dependabot ignores `127.0.0.1:30500/*`.
 2. Every week the cve-scanner scans the **fork itself** (since 2026-11-29; before that it
    couldn't reach the local registry, see "History"). New fixable CVEs in the fork file an
-   `Update <fork>` task: rebuild it from the same Dockerfile.
+   `Update <fork>` task. That evening (Monday 21:50) the `patched-refresh` aswarm pipeline
+   (`trivy/patched-images/refresh.py`) claims those tasks, rebuilds every fork from its
+   Dockerfile against a fresh base, and deploys the rebuild from 22:00 only if it scans cleaner,
+   reverting it if it doesn't roll out. It closes the task when the rebuild is clean, and
+   otherwise hands it back to the agents with a note: what's left needs a pinned dependency
+   bumped, the recipe changed or an upstream rebase, which is agent work.
 3. Every week the reconcile scanner also scans the **plain upstream** image and any newer
    upstream tag. When upstream has caught up it files a `<cli.reconcile-scanner` task: revert
    the manifest to the upstream tag and drop the entry.
@@ -88,7 +93,7 @@ our own image tags, belongs to Flux, and this repo's Dependabot ignores `ghcr.io
    CVE, the next scan flags it and a fork is made *at that newer version*, handing the line to
    the reconcile scanner.
 
-Rebuilding forks is still a hand job for the specialist; automating it is tm `cf6afaff`.
+Routine rebuilds are automatic since 2026-12-09 (tm `cf6afaff`); the specialist handles what a rebuild can't fix. `auto_refresh: false` in `patched-images.yaml` opts a fork out (kustomize-controller: a broken one couldn't apply its own revert).
 
 ## Deploy routes
 
@@ -195,7 +200,6 @@ filing or posting, for testing changes against a real scan.
 | isfdb-adapter built by hand, so its Dependabot PRs never deploy | `48040ef7` |
 | indi-allsky-web never rebuilt (Pi coupling) | `bd73ad88` |
 | Most third-party image tags still bumped by hand | `da4822f8` |
-| Forks rebuilt by hand | `cf6afaff` |
 | OS packages inside our own images (apt/apk) have no owner: Dependabot moves only the `FROM` line, and a re-run of an app's build reuses the cached package layer while the base digest is unchanged, so a Debian security fix needs a Dockerfile change to land (birdbox's ffmpeg, 2026-12-07) | `23b7de0d` |
 | A fork whose remaining CVEs are in the app's own vendored libraries or Go binaries (wallabag 2.6's Symfony 4.4 line, the kustomize-controller and tailscale Go residuals, botkube's agent binary on a dead upstream) is re-filed every week as "rebuild it", which can't help | `92ecf634` (wallabag's real fix, the 2.7 upgrade: `a9e71dfc`; botkube: `d902aaf8`) |
 | Flux reports an app deployed once applied, even if it then crash-loops (every Kustomization is `wait: false`) | `7c0c5922` |

@@ -55,7 +55,8 @@ exempt. Nothing else is scattered through the night.
     night.
   - **No app may schedule a daily-or-rarer job to start or run here**, so an upgrade never lands
     mid-job.
-  - The fortnightly fleet audit also runs here.
+  - The fortnightly fleet audit also runs here, and on Mondays the patched-image refresh, which deploys from
+    22:00 and stops committing at 00:45 so its rollout check and any revert finish before 02:00.
 - **App jobs, 02:00–05:00.** **Every overnight batch job runs here**, whatever schedules it: an
   app's own scheduler, a third-party app's built-in nightly tasks (Home Assistant's purge and
   backups), a CronJob, a node-local cron, or an aswarm pipeline.
@@ -130,6 +131,7 @@ run time where there's no limit.
 | When (UK) | Job | Defined in | Limit | Notes |
 |---|---|---|---|---|
 | every 30 min | agent-orchestrator (aswarm) | `/Volumes/SSD/pipelines/agent-orchestrator.yaml` | 4h per tick; specialists 3h, and 01:55 at night | One tick at a time (late ticks queue). `#~deploy` tasks may start 06:00–19:00 only; upgrade/health may start 22:00–01:10 only (a range, since ticks start late). Changed 2026-12-01 after two evening deploys used up the whole agent window |
+| Mon 21:50 | patched-refresh (aswarm) | `/Volumes/SSD/pipelines/patched-refresh.yaml` (script `trivy/patched-images/refresh.py`) | last commit 00:45, rollout wait 40 min, pipeline 3h55 (01:45) | Rebuilds the patched images on the Mac and deploys the ones that scan cleaner. **Starts 10 minutes before the window by design:** it claims the week's fork tasks (`§started`) before the orchestrator's 22:00 tick and only builds on the Mac until then; it never commits before 22:00 |
 | **22:00–02:00** | **agent maintenance window** | | | |
 | 22:00 (1st, 15th) | fleet-audit (aswarm) | `/Volumes/SSD/pipelines/fleet-audit.yaml` | 2.5h (prompt), 3h (pipeline) | Hygiene audit; fixes or tickets, including this file's drift |
 | 01:50 | Home Assistant solar-forecast snapshot | an HA automation (read by home-energy-monitor) | | **Out of place.** In the agent window and in the 01:00–02:00 clock-change hour. Move it into the app jobs window: tm `84e1abe8` |
@@ -165,3 +167,5 @@ run time where there's no limit.
   - Background jobs moved into the app jobs window.
   - The last UTC schedules moved to UK time.
   - This register moved out of CLAUDE.md into this file.
+- **2026-12-09**: the weekly patched-image refresh (Mon 21:50) added, taking routine fork rebuilds
+  off the orchestrator's upgrade ticks (tm `cf6afaff`).

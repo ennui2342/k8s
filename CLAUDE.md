@@ -449,7 +449,10 @@ come back healthy.
 Images with no upstream fix get rebuilt locally and forked (`127.0.0.1:30500/*-patched`,
 `imagePullPolicy: IfNotPresent`, pushed to the local registry). Every fork
 is tracked in `trivy/patched-images.yaml` alongside a reproducible Dockerfile under
-`trivy/patched-images/<name>/`. The same scan also re-checks each fork's plain upstream image
+`trivy/patched-images/<name>/`. Routine rebuilds are mechanical: the Monday 21:50 `patched-refresh`
+aswarm pipeline (`trivy/patched-images/refresh.py`) rebuilds every fork against a fresh base and
+deploys the ones that scan cleaner, so specialists only get what a rebuild can't fix (RUNBOOK
+"Weekly refresh"). The same scan also re-checks each fork's plain upstream image
 weekly and files a `<cli.reconcile-scanner` task to revert once upstream ships an equivalent fix —
 see `RUNBOOK.md`'s "CVE Patch Management" section for the full mechanics.
 
@@ -496,7 +499,7 @@ k3s-upgrade/      — server-plan + agent-plan: the cluster's declared k3s versi
 tailscale/        — Flux HelmRelease + HelmRepository (tailscale) + Connector CR
 tm/               — tm (task manager) app manifests + Flux image automation
 traefik/          — HelmChartConfig customizing k3s's bundled Traefik (allowCrossNamespace, public/publictls entry points) + the publictls :8445 alt LoadBalancer Service
-trivy/            — Weekly CVE scanner CronJob; patched-images.yaml tracks custom image forks + reconciliation
+trivy/            — Weekly CVE scanner CronJob; patched-images.yaml tracks custom image forks + reconciliation; patched-images/refresh.py rebuilds them weekly (Mac, aswarm)
 wallabag/         — Self-hosted read-it-later app (Readwise Reader evaluation, phase 1): deployment, data/images PVCs, internal + Tailscale ingress, secret
 webdav/           — hacdias/webdav deployment, PV/PVC, service, internal ingress, Tailscale Funnel ingress, config secret (Zotero PDF sync)
 website/          — nginx/PHP StatefulSet, configmaps, ingress; site/index.html is the landing page source (configMapGenerator)

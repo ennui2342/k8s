@@ -27,6 +27,16 @@
 #   (nothing to reconcile against — there's no upstream fix to wait for).
 #   See the linked tm task for the actual migration project.
 #
+# Weekly refresh: trivy/patched-images/refresh.py (aswarm pipeline
+#   patched-refresh, Monday 21:50) rebuilds every frozen-rebuild entry with a
+#   build_recipe against a fresh base, keeps the result only if it scans
+#   cleaner than the deployed tag, and from 22:00 commits the new tag here and
+#   in the manifests, waits for the rollout and reverts it if it doesn't come
+#   up Ready. It writes `auto_refreshed:` (what the last refresh did) and moves
+#   `patched_date`. `auto_refresh: false` opts an entry out (say why in a
+#   comment). A rebuild only picks up distro fixes: pinned dependencies and
+#   upstream rebases stay agent work. See SECURITY.md "A fork's lifecycle".
+#
 # critical/high are the CRITICAL+HIGH counts resolved at patch time — the
 # reconciliation scan compares the *current* upstream scan against these as
 # the bar upstream needs to clear (equal or better) before we revert.
@@ -43,6 +53,9 @@
 
 - workload: flux-system/Deployment/kustomize-controller
   strategy: frozen-rebuild
+  # Not auto-refreshed: if a refreshed kustomize-controller didn't start, Flux
+  # couldn't apply the refresh's own revert. Rebuild by hand, watched.
+  auto_refresh: false
   patched_image: 127.0.0.1:30500/kustomize-controller:v1.10.2-patched-20261124
   upstream_image: ghcr.io/fluxcd/kustomize-controller:v1.10.2
   build_recipe: trivy/patched-images/kustomize-controller/Dockerfile
