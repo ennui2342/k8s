@@ -206,7 +206,7 @@
   critical: 0
   high: 7
 
-- workload: monitoring/StatefulSet/loki (sidecar container)
+- workload: "monitoring/StatefulSet/loki (sidecar container), monitoring/Deployment/kube-prometheus-stack-grafana (dashboard + datasource sidecars, since kube-prometheus-stack 94.6)"
   strategy: frozen-rebuild
   patched_image: 127.0.0.1:30500/k8s-sidecar:2.14.3-patched
   upstream_image: docker.io/kiwigrid/k8s-sidecar:2.14.3

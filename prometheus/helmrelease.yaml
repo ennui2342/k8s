@@ -6,10 +6,17 @@ metadata:
 spec:
   interval: 10m
   timeout: 15m
+  # CreateReplace: the chart ships the prometheus-operator CRDs in crds/, and
+  # helm-controller's default (Create) never updates existing ones, so a chart
+  # bump would leave the new operator on old CRDs (tm aae37d32). It never
+  # deletes CRDs. On a rollback, revert to Create first, or the old chart's
+  # CRDs would be replaced back over the newer ones.
   install:
+    crds: CreateReplace
     remediation:
       retries: 3
   upgrade:
+    crds: CreateReplace
     remediation:
       retries: 3
   # Injects the discord-webhook secret's plaintext value directly into the
@@ -35,7 +42,9 @@ spec:
       # depends on. Confirmed live 2026-07-30, same class of risk as cert-manager
       # (see that HelmRelease's comment) - patch releases still auto-apply within
       # this line; a minor/major bump needs a deliberate, reviewed pass.
-      version: "70.10.x"
+      # 70.10.x -> 94.6.x on 2026-12-09 (tm 1b232a78): UPGRADE.md 71-94 reviewed
+      # against these values; operator v0.81 -> v0.95.2 with its CRDs.
+      version: "94.6.x"
       sourceRef:
         kind: HelmRepository
         name: prometheus-community
@@ -135,8 +144,14 @@ spec:
 
       # Watch all namespaces for ConfigMaps labelled grafana_dashboard: "1"
       sidecar:
+        # Same patched fork Loki's sidecar uses (2.14.3 + pip upgrade, 0
+        # findings); plain 2.14.3 has 5 HIGH in pip's vendored libs. Was the
+        # kiwigrid 1.30.9 the 70.x grafana subchart needed.
         image:
-          tag: "1.30.9"
+          registry: "127.0.0.1:30500"
+          repository: "k8s-sidecar"
+          tag: "2.14.3-patched"
+          pullPolicy: IfNotPresent
         dashboards:
           enabled: true
           searchNamespace: ALL
@@ -190,19 +205,6 @@ spec:
     # --- Prometheus ---
     prometheus:
       prometheusSpec:
-        # Image pinned past the chart's default (70.10.x ships v3.3.0, 2 CRITICAL
-        # + 49 HIGH fixable Go-module CVEs; tm 8514cdae, 2026-12-03). Same major,
-        # plain upstream tag; the chart also derives the Prometheus CR's
-        # `version` from this tag. v3.5.5 (the 3.5 LTS line) still had 62 HIGH,
-        # v3.16.0 has 1 (golang.org/x/net CVE-2026-78661, no newer release yet).
-        # Changelog 3.3->3.16 reviewed: no removed flags/config this operator
-        # (v0.81) passes; the 3.10 distroless UID change only affects the
-        # -distroless tag, and the pod's securityContext (uid 1000/fsGroup 2000)
-        # overrides the image user anyway. Moves by hand / #~upgrade until the
-        # chart range is moved (tm 1b232a78); drop this override then if the
-        # chart's own default is newer.
-        image:
-          tag: v3.16.0
         retention: 31d
         affinity:
           nodeAffinity:
@@ -247,20 +249,6 @@ spec:
     # --- Alertmanager ---
     alertmanager:
       alertmanagerSpec:
-        # Image pinned past the chart's default (70.10.x ships v0.28.1, 1 CRITICAL
-        # + 46 HIGH fixable Go-module CVEs; tm 6a80ff3e, 2026-12-04). Plain
-        # upstream tag; the chart derives the Alertmanager CR's `version` from
-        # it. v0.35.1 has 1 HIGH left (golang.org/x/net CVE-2026-78661, same as
-        # Prometheus, no newer release yet). Changelog 0.28->0.35 reviewed: the
-        # removed --enable-feature flags (auto-gomaxprocs/auto-gomemlimit),
-        # eventrecorder and clientError-metric changes aren't used here; 0.34.2
-        # drops CORS headers by default, irrelevant to the server-side callers
-        # (health-monitor, Grafana). amtool 0.35.1 accepts the live config and
-        # renders discord.tmpl identically. Moves by hand / #~upgrade until the
-        # chart range is moved (tm 1b232a78); drop this override then if the
-        # chart's own default is newer.
-        image:
-          tag: v0.35.1
         affinity:
           nodeAffinity:
             preferredDuringSchedulingIgnoredDuringExecution:
@@ -386,17 +374,6 @@ spec:
     # --- node-exporter ---
     # Must run on all nodes including master to collect control-plane metrics
     prometheus-node-exporter:
-      # Image pinned past the chart's default (70.10.x ships v1.9.1, 1 CRITICAL
-      # + 46 HIGH fixable Go-module CVEs; tm 9e38c35e, 2026-12-04). Plain
-      # upstream tag; v1.13.1 scans clean (0 CRITICAL/HIGH fixable). Changelog
-      # 1.9->1.13 reviewed: node_cpu_frequency_hertz changed in 1.10 and was
-      # reverted in 1.13 (net unchanged), mdadm reads sysfs (same metric names),
-      # nvme_namespace_capacity_bytes deprecated and edac/netstat reworked; no
-      # rule, dashboard or script here uses those. Moves by hand / #~upgrade
-      # until the chart range is moved (tm 1b232a78); drop this override then
-      # if the chart's default is newer.
-      image:
-        tag: v1.13.1
       tolerations:
         - key: node-role.kubernetes.io/control-plane
           operator: Exists
@@ -412,20 +389,6 @@ spec:
 
     # --- Prometheus Operator ---
     prometheusOperator:
-      prometheusConfigReloader:
-        image:
-          # Pinned past the chart's default (70.10.x ships v0.81.0, 1 CRITICAL
-          # + 45 HIGH fixable Go-module CVEs; tm 80fce9ca, 2026-12-04). This is
-          # the config-reloader sidecar/init container the operator injects into
-          # the Prometheus and Alertmanager pods (the operator itself stays on
-          # the chart's v0.81.0). v0.95.2 scans clean (0 CRITICAL/HIGH fixable).
-          # Its --help flag set is identical to v0.81.0's, so every flag
-          # operator v0.81 passes (--listen-address, --reload-url,
-          # --config-file, --config-envsubst-file, --watched-dir,
-          # --watch-interval, --web-config-file) is still accepted. Moves by
-          # hand / #~upgrade until the chart range is moved (tm 1b232a78); drop
-          # this override then if the chart's own default is newer.
-          tag: v0.95.2
       affinity:
         nodeAffinity:
           preferredDuringSchedulingIgnoredDuringExecution:
@@ -437,17 +400,6 @@ spec:
 
     # --- kube-state-metrics ---
     kube-state-metrics:
-      # Image pinned past the chart's default (70.10.x ships v2.15.0, 1 CRITICAL
-      # + 44 HIGH fixable CVEs; tm f813887f, 2026-12-04). Plain upstream tag.
-      # v2.20.0 leaves 11 HIGH (Go stdlib/x/net/x/crypto/x/text/grpc), no newer
-      # release yet. Changelog 2.15->2.20 reviewed: 2.18 drops `endpoints` from
-      # the default resources (we pass `collectors` explicitly, endpoints kept),
-      # 2.20 makes kube_pod_status_reason emit only the set reason (no rule,
-      # dashboard or script here uses it), 2.19 moves pprof to the telemetry
-      # port. Moves by hand / #~upgrade until the chart range is moved
-      # (tm 1b232a78); drop this override then if the chart's default is newer.
-      image:
-        tag: v2.20.0
       collectors:
         - cronjobs
         - daemonsets
