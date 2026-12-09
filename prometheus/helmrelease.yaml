@@ -400,6 +400,11 @@ spec:
 
     # --- kube-state-metrics ---
     kube-state-metrics:
+      # Pinned ahead of the chart: 94.6.x (KSM subchart 9.1.1) ships v2.20.0,
+      # which carries 10 HIGH Go CVEs fixed in v2.21.0 (tm 6fc5137a). Drop this
+      # override once the chart's default is >= v2.21.0 (SECURITY.md Exceptions).
+      image:
+        tag: v2.21.0
       collectors:
         - cronjobs
         - daemonsets
