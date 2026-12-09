@@ -34,7 +34,7 @@ spec:
     image:
       registry: "127.0.0.1:30500"
       repository: "promtail"
-      tag: "3.6.11-patched"
+      tag: "3.6.11-patched-20261209"
       pullPolicy: IfNotPresent
 
     config:

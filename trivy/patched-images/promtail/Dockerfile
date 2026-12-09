@@ -26,6 +26,10 @@
 # rebuild needed) but still ships openssl/libssl3t64 3.0.13-0ubuntu3.9,
 # short of the fixed 3.0.13-0ubuntu3.11 - promtail will never get another
 # upstream rebuild to pick that up, so the apt upgrade below closes it.
+#
+# Rebuilt 2026-12-09 (tm 830847ec) as 3.6.11-patched-20261209: same recipe,
+# fresh apt upgrade clears CVE-2026-109518 (apt) + CVE-2026-84782 (openssl).
+# Residual 41 HIGH are Go modules inside the promtail binary.
 FROM grafana/promtail:3.6.11
 USER root
 RUN apt-get update \
