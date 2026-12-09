@@ -5,13 +5,13 @@
 # frozen-rebuild bases on the upstream tag and upgrades the Alpine package layer.
 # The trivy binary (/usr/local/bin/trivy) is untouched.
 # Rebased 2026-10-29 (task e5bee7bc) onto 0.76.1 (brotli-libs/libcurl findings).
-# Rebased 2026-11-12 (task 0f419765) onto 0.76.2 (Alpine 3.24.3, go-jose 4.1.6,
-# x/net 0.62.0 — clears the go-jose residual and the libcurl/brotli findings).
-# Plain 0.76.2 still scans 0 CRITICAL + 3 HIGH (6 findings) for git 2.54.0-r0
-# (CVE-2026-105437, CVE-2026-111760, CVE-2026-114466, published 2026-11-10,
-# fixed 2.54.1-r0); apk upgrade -> git/git-init-template 2.54.1-r0, zlib 1.4-r0,
-# apk-tools 3.0.9-r0. Result: 0 CRITICAL + 0 HIGH (--ignore-unfixed).
+# Rebased 2026-11-12 (task 0f419765) onto 0.76.2 (git 2.54.1-r0 etc.).
+# Rebased 2026-12-09 (task 87669f56, reconcile-scanner) onto 0.77.0. Plain
+# 0.77.0 (Alpine 3.24.3 packages) already ships the git/zlib fixes; it scans
+# 0 CRITICAL + 2 HIGH: libcrypto3/libssl3 3.5.9-r2 (CVE-2026-107494, fixed
+# 3.5.10-r0). apk upgrade -> libcrypto3/libssl3 3.5.10-r0, nothing else.
+# Result: 0 CRITICAL + 0 HIGH (--ignore-unfixed).
 # Build for the cluster's arch (all nodes arm64):
-#   docker build --platform linux/arm64 -t 192.168.0.8:30500/trivy:0.76.2-patched-20261112 trivy/patched-images/trivy/
-FROM aquasec/trivy:0.76.2
+#   docker build --platform linux/arm64 -t 192.168.0.8:30500/trivy:0.77.0-patched-20261209 trivy/patched-images/trivy/
+FROM aquasec/trivy:0.77.0
 RUN apk upgrade --no-cache
