@@ -255,3 +255,13 @@
   patched_date: "2026-12-01"
   critical: 7
   high: 31
+
+- workload: default/Deployment/webdav
+  strategy: frozen-rebuild
+  patched_image: 127.0.0.1:30500/webdav:v5.18.1-patched-20261209
+  upstream_image: ghcr.io/hacdias/webdav:v5.18.1
+  build_recipe: trivy/patched-images/webdav/Dockerfile
+  reason: "Forked 2026-12-09 (cve-scanner tm ff56acce) from plain ghcr.io/hacdias/webdav:v5.16.0 (15 HIGH, all in the Go binary: golang.org/x/net 0.59.0 CVE-2026-78661/78669 and stdlib 1.26.4 x13). Every upstream tag is built with Go 1.26.4 (upstream's Dockerfile uses golang:1.26-alpine3.22, a variant no longer updated): v5.18.1 clears only the two x/net CVEs (13 HIGH stdlib left) and v6.0.0 (released 2026-12-09, a breaking major) scans the same 13. The recipe compiles upstream's v5.18.1 source (commit 0a79307) with upstream's own flags on golang:1.26-alpine (Go 1.26.12) into the same busybox:1.38-musl runtime: 0 CRITICAL + 0 HIGH fixable (trivy 0.77.0, --ignore-unfixed, arm64; one UNKNOWN stdlib CVE-2026-97050). Floating golang/busybox bases on purpose, so the weekly refresh picks up new Go patch releases. Changelog v5.16.0 -> v5.18.1 reviewed: no config changes needed (config has address/port/directory/permissions and one {bcrypt}$2y user; no rules, CORS or camelCase keys); 5.17.3 rejects malformed bcrypt hashes at startup and sandboxes served files (CSP), 5.18.0 rebases the image on busybox with a HEALTHCHECK (ignored by k8s), still root with no WORKDIR. Upstream says 5.x gets no more security fixes, so this line won't self-heal: the v6 migration is tm f7f96d25. Revert to a plain upstream tag once one is built with Go >= 1.26.10 (or 1.27.3)."
+  patched_date: "2026-12-09"
+  critical: 0
+  high: 13

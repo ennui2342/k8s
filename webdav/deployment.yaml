@@ -27,7 +27,8 @@ spec:
                     operator: DoesNotExist
       containers:
       - name: webdav
-        image: ghcr.io/hacdias/webdav:v5.16.0
+        image: 127.0.0.1:30500/webdav:v5.18.1-patched-20261209
+        imagePullPolicy: IfNotPresent
         args: ["-c", "/config.yml"]
         ports:
         - name: webdav
