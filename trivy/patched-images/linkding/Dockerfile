@@ -32,6 +32,9 @@
 # here), certifi (CA bundle data), Django 6.0.7->6.0.8 (patch), urllib3 2.7.0->2.8.0.
 # Deliberately NOT bumped (residual 4 HIGH): djangorestframework 3.16.1->3.18.2 (two minors,
 # linkding's REST API is built on it) and soupsieve 2.8.4->3.x/4.x (major). Left to upstream.
+# Refreshed 2026-12-09 (task 6b968f31-9288-4ccd-a09c-fd80551498fa): same recipe, --pull
+# --no-cache, picks up openssl 3.5.10, libc6 deb13u6, linux-libc-dev 6.12.121. Residual is
+# still the same 5 Python HIGH (djangorestframework, soupsieve), left to upstream.
 FROM sissbruecker/linkding:1.46.2
 RUN apt-get update \
     && apt-get -y --only-upgrade dist-upgrade \
