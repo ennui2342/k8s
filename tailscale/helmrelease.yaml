@@ -17,7 +17,7 @@ spec:
       chart: tailscale-operator
       # Pinned to the current minor line, not a wide "1.x.x" range - see
       # cert-manager/helmrelease.yaml's comment for why (confirmed live 2026-07-30).
-      version: "1.98.x"
+      version: "1.106.x"
       sourceRef:
         kind: HelmRepository
         name: tailscale
@@ -35,17 +35,15 @@ spec:
     operatorConfig:
       defaultTags:
         - "tag:k8s"
-      # Locally-patched fork of tailscale/k8s-operator:v1.98.9 — same-tag
-      # frozen-rebuild resolving CVE-2026-14456 (HIGH, openssl QUIC-server DoS)
-      # by bumping libcrypto3/libssl3 3.5.7-r0 -> 3.5.8-r0. v1.98.9 is the
-      # newest release in the pinned 1.98.x chart line and the next line
-      # (1.102.x) still ships the vulnerable openssl, so a version bump fixes
-      # nothing here. Served from the in-cluster registry; tracked in
-      # trivy/patched-images.yaml. Revert to the plain chart image once
-      # upstream ships openssl >= 3.5.8-r0 (reconcile-scanner watches this).
+      # Locally-patched fork of tailscale/k8s-operator:v1.106.4: plain upstream
+      # still carries 7 fixable HIGH (busybox 1.37.0-r20, openssl 3.5.9-r0) and
+      # an apk upgrade clears them (0 findings). Must match the chart line: a
+      # v1.106 operator Fatals without the peerrelays CRD that only the 1.106
+      # chart installs (tm 180e73d8), so move chart and image together. Served
+      # from the in-cluster registry; tracked in trivy/patched-images.yaml.
       image:
         repository: 127.0.0.1:30500/k8s-operator
-        tag: v1.98.9-patched
+        tag: v1.106.4-patched
         pullPolicy: IfNotPresent
     proxyConfig:
       # Locally-patched fork of tailscale/tailscale:v1.106.4 — the image the
@@ -57,11 +55,7 @@ spec:
       # 3.5.10-r0, zlib 1.4-r0) takes it to 0 findings — see
       # trivy/patched-images.yaml's entry for the full breakdown and
       # trivy/patched-images/tailscale/Dockerfile for the changelog review.
-      # This proxy image version is independent of
-      # the operator chart's own pinned line (still "1.98.x" above,
-      # unchanged) and of the operatorConfig.image fork — the operator can
-      # inject any proxy client version regardless of its own chart line, no
-      # lockstep requirement here. Served from the in-cluster registry;
+      # Served from the in-cluster registry;
       # tracked in trivy/patched-images.yaml. Revert to the plain chart image
       # once upstream ships a release with busybox >= 1.37.0-r21 and openssl
       # >= 3.5.10-r0 (reconcile-scanner watches this).

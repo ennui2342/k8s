@@ -2,31 +2,21 @@
 # operator, deployed via the tailscale-operator Helm chart — image overridden
 # through HelmRelease values `operatorConfig.image`).
 #
-# Base: v1.98.9 — the newest release in the 1.98.x line this repo's HelmRelease
-# pins (`tailscale/helmrelease.yaml`, chart version "1.98.x"). The next
-# published line is 1.102.x, which is a 4-minor version jump AND still ships
-# the same vulnerable openssl (verified: v1.102.3's Alpine 3.22.5 base also
-# carries libcrypto3/libssl3 3.5.7-r0), so it is neither an in-scope upgrade
-# nor a fix. This is a pure same-tag OS-package patch.
+# Rebased 2026-12-09 from v1.98.9 onto v1.106.4 together with the chart move
+# 1.98.x -> 1.106.x (tm 180e73d8): a v1.106 operator Fatals without the
+# peerrelays.tailscale.com CRD, which only the 1.106 chart installs, so the
+# operator image and the chart line must move together. Changelog 1.98 ->
+# 1.106 reviewed against our usage (ingresses, one Funnel, one Connector, no
+# ProxyGroups, API-server proxy off): only change that bites is per-proxy
+# ServiceAccounts (1.106.3), a one-off restart of every ts-* proxy.
 #
-# Resolves CVE-2026-14456 (HIGH) — openssl DoS via unbounded memory growth in
-# the QUIC server. Fixed package libssl3 / libcrypto3 3.5.8-r0, already
-# published to the alpine v3.22/main repo; v1.98.9's image was baked before
-# that and still ships 3.5.7-r0 (verified via `apk list --installed` in the
-# base image, and confirmed against https://secdb.alpinelinux.org/v3.22/main.json
-# which lists CVE-2026-14456 fixed in openssl 3.5.8-r0). A same-base
-# `apk upgrade` on Alpine 3.22.5 bumps libcrypto3 + libssl3 3.5.7-r0 -> 3.5.8-r0
-# (verified in the built image) — the operator binary (/usr/local/bin/operator)
-# and entrypoint are untouched, pure OS-package patch-level bump, no config or
-# behaviour change.
+# Plain v1.106.4 (Alpine 3.22.8) still carries 7 fixable HIGH in busybox
+# 1.37.0-r20 and openssl 3.5.9-r0; the apk upgrade takes busybox to r21 and
+# openssl to 3.5.10-r0, same as the proxy fork (trivy/patched-images/tailscale).
 #
-# Same CVE-2026-14456 and same frozen-rebuild pattern as the six Flux
-# controller forks (helm/kustomize/source/notification/image-reflector/
-# image-automation-controller). Rebuild + repush with a new base + tag suffix
-# whenever the HelmRelease's pinned chart line moves, or drop this fork
-# entirely once an upstream tailscale/k8s-operator image picks up
-# openssl >= 3.5.8-r0 (reconcile-scanner tracks this against `upstream_image`
-# in trivy/patched-images.yaml).
-FROM tailscale/k8s-operator:v1.98.9
+# Build (arm64):
+#   docker build --pull --no-cache --platform linux/arm64 \
+#     -t 192.168.0.8:30500/k8s-operator:v1.106.4-patched trivy/patched-images/k8s-operator/
+FROM tailscale/k8s-operator:v1.106.4
 USER root
 RUN apk update && apk upgrade --no-cache
