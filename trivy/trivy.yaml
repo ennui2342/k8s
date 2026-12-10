@@ -1058,7 +1058,7 @@ spec:
           - name: discover-newer-tags
             # Locally built (trivy/crane/Dockerfile): crane binary + busybox shell.
             # Replaces the floating, CVE-laden crane:debug tag.
-            image: 127.0.0.1:30500/crane:0.22.1-20261007
+            image: 127.0.0.1:30500/crane:0.22.1-20261210
             imagePullPolicy: IfNotPresent
             command:
             - /bin/sh
