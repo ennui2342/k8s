@@ -33,7 +33,7 @@ spec:
           type: RuntimeDefault
       containers:
         - name: relay
-          image: 127.0.0.1:30500/k8s-toolbox:1.36.7-20261203
+          image: 127.0.0.1:30500/k8s-toolbox:1.36.8-20261210
           imagePullPolicy: IfNotPresent
           command: ["python3", "-u", "/app/relay.py"]
           env:

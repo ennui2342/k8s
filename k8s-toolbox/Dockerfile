@@ -26,6 +26,9 @@ FROM alpine/k8s:1.36.7
 # picked up on every rebuild without waiting for a new alpine/k8s upstream tag.
 # Re-run this Dockerfile's build (new version tag) whenever the weekly CVE scan
 # flags this image, same as any other rebuild-on-CVE cycle in this repo.
+# Build with `docker build --pull --no-cache`: this RUN line never changes, so a
+# cached layer silently keeps last build's packages (2026-12-10: python3 stayed
+# on 3.14.10 with a HIGH CVE until rebuilt without cache).
 RUN apk update && apk upgrade --no-cache && \
     apk add --no-cache openssh-client curl jq python3 py3-yaml
 
@@ -48,5 +51,21 @@ RUN rm -rf /usr/bin/eksctl /usr/bin/aws-iam-authenticator /usr/bin/kubeseal \
       rsa rsa-* six.py six-* urllib3* pip pip-* setuptools* _distutils_hack \
       distutils-precedence.pth && \
     sed -i 's|^export PATH=.*krew.*$||' /root/.bashrc 2>/dev/null; \
-    kubectl version --client && python3 -c 'import yaml, json, urllib.request' && \
+    true
+
+# Overlay a newer upstream kubectl when alpine/k8s lags a kubectl patch release
+# (2026-12-10, tm 8d839115: alpine/k8s 1.36.7's kubectl vendors golang.org/x/net
+# v0.56.0 + x/text v0.39.0, 4 HIGH; upstream kubectl v1.36.8 has x/net v0.62.0 +
+# x/text v0.43.0, no alpine/k8s 1.36.8 tag yet). Checksum-verified against
+# dl.k8s.io. Once alpine/k8s catches up, set KUBECTL_VERSION to the base's own
+# version (or drop this block) and bump the FROM instead.
+ARG KUBECTL_VERSION=v1.36.8
+ARG TARGETARCH
+RUN cd /tmp && \
+    curl -fsSLo kubectl "https://dl.k8s.io/release/${KUBECTL_VERSION}/bin/linux/${TARGETARCH:-arm64}/kubectl" && \
+    curl -fsSLo kubectl.sha256 "https://dl.k8s.io/release/${KUBECTL_VERSION}/bin/linux/${TARGETARCH:-arm64}/kubectl.sha256" && \
+    echo "$(cat kubectl.sha256)  kubectl" | sha256sum -c - && \
+    install -m 0755 kubectl /usr/bin/kubectl && rm -f kubectl kubectl.sha256 && \
+    kubectl version --client | grep -q "${KUBECTL_VERSION}" && \
+    python3 -c 'import yaml, json, urllib.request' && \
     ssh -V && curl --version >/dev/null && jq --version
