@@ -32,7 +32,7 @@ spec:
             fsGroup: 10001
           containers:
             - name: expire
-              image: ghcr.io/ennui2342/indi-allsky-web:1.20261206.9
+              image: ghcr.io/ennui2342/indi-allsky-web:1.20261210.10
               imagePullPolicy: IfNotPresent
               # Exits 0 if the image folder doesn't exist yet (before the Pi's
               # first upload) since image 1.20261118.2.
