@@ -7626,7 +7626,7 @@ spec:
             resourceFieldRef:
               containerName: manager
               resource: limits.memory
-        image: 127.0.0.1:30500/kustomize-controller:v1.10.2-patched-20261124
+        image: 127.0.0.1:30500/kustomize-controller:v1.10.3-patched-20261210
         imagePullPolicy: IfNotPresent
         livenessProbe:
           httpGet:

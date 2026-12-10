@@ -201,7 +201,7 @@ filing or posting, for testing changes against a real scan.
 | indi-allsky-web never rebuilt (Pi coupling) | `bd73ad88` |
 | Most third-party image tags still bumped by hand | `da4822f8` |
 | OS packages inside our own images (apt/apk) have no owner: Dependabot moves only the `FROM` line, and a re-run of an app's build reuses the cached package layer while the base digest is unchanged, so a Debian security fix needs a Dockerfile change to land (birdbox's ffmpeg, 2026-12-07) | `23b7de0d` |
-| A fork whose remaining CVEs are in the app's own vendored libraries or Go binaries (wallabag 2.6's Symfony 4.4 line, the kustomize-controller and tailscale Go residuals, botkube's agent binary on a dead upstream) is re-filed every week as "rebuild it", which can't help | `92ecf634` (wallabag's real fix, the 2.7 upgrade: `a9e71dfc`; botkube: `d902aaf8`) |
+| A fork whose remaining CVEs are in the app's own vendored libraries or Go binaries (wallabag 2.6's Symfony 4.4 line, the tailscale Go residuals, botkube's agent binary on a dead upstream) is re-filed every week as "rebuild it", which can't help | `92ecf634` (wallabag's real fix, the 2.7 upgrade: `a9e71dfc`; botkube: `d902aaf8`) |
 | webdav runs a source rebuild of v5.18.1 (upstream builds every tag, v6.0.0 included, on stale Go 1.26.4), and upstream gives 5.x no more security fixes, so the fork can't revert to a v5 tag; v6 is a breaking major (non-root image, stricter config, PROPFIND Depth) | `f7f96d25` |
 | Flux reports an app deployed once applied, even if it then crash-loops (every Kustomization is `wait: false`) | `7c0c5922` |
 
