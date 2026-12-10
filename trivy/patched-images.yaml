@@ -64,6 +64,16 @@
   critical: 0
   high: 4
 
+- workload: flux-system/Deployment/helm-controller
+  strategy: frozen-rebuild
+  patched_image: 127.0.0.1:30500/helm-controller:v1.7.3-patched-20261210
+  upstream_image: ghcr.io/fluxcd/helm-controller:v1.7.3
+  build_recipe: trivy/patched-images/helm-controller/Dockerfile
+  reason: "Forked 2026-12-10 (tm d7f1289e, cve-scanner) at upstream v1.7.3. Deployed v1.7.1 scanned 4 HIGH: busybox 1.37.0-r31 (CVE-2026-140044), libcrypto3/libssl3 3.5.9-r0 (CVE-2026-107494, CVE-2026-124709) and golang.org/x/net v0.61.0 in the binary (CVE-2026-78661). v1.7.3 (released 2026-12-10) is built with x/net v0.62.0, clearing the Go one, but plain v1.7.3 (Alpine 3.24.4) still scans (aquasec/trivy:latest, --ignore-unfixed --severity CRITICAL,HIGH, arm64) 0 CRITICAL + 3 HIGH, all Alpine: busybox/busybox-binsh/ssl_client r31 (fix r32), libcrypto3/libssl3 3.5.9-r0 (fix 3.5.10-r0 / 3.5.9-r2). Recipe: same-tag `apk upgrade`, binary/ENTRYPOINT/USER 65534 untouched. This build: 0 CRITICAL + 0 HIGH (alpine 0, gobinary 0). Changelog v1.7.1 -> v1.7.3 is patch-only: v1.7.2 fixes the provider-credential cache key (workload identity / kubeconfig-from-ConfigMap, not used here); v1.7.3 fixes Ready after uninstall remediation, a panic on an unparsable status.helmChart, and moves to Helm v4.3.3 (GHSA-57p9-mwjh-ccg7, GHSA-h9jf-x595-f46h, GHSA-93vf-7wpc-3qjq), which now rejects a values.schema.json that $refs an external document; the 6 deployed charts (botkube v1.14.0, cert-manager v1.21.3, kube-prometheus-stack 94.6.0 incl. grafana subchart, loki 6.55.0, promtail 6.17.1, tailscale-operator 1.106.4) were pulled and have only internal #/ refs. No CRD or config/manager changes beyond the tag. Not auto_refresh: false: unlike kustomize-controller, a broken helm-controller can't stop Flux applying its own revert. Revert to plain upstream once a fluxcd tag ships busybox >= 1.37.0-r32 and openssl >= 3.5.10-r0 (reconcile-scanner watches upstream_image)."
+  patched_date: "2026-12-10"
+  critical: 0
+  high: 3
+
 - workload: default/DaemonSet/mdns-repeater-worker
   strategy: frozen-rebuild
   patched_image: 127.0.0.1:30500/mdns-repeater:1.20261206.0032
