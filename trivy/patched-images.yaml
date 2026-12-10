@@ -74,6 +74,16 @@
   critical: 0
   high: 3
 
+- workload: flux-system/Deployment/image-automation-controller
+  strategy: frozen-rebuild
+  patched_image: 127.0.0.1:30500/image-automation-controller:v1.3.1-patched-20261210
+  upstream_image: ghcr.io/fluxcd/image-automation-controller:v1.3.1
+  build_recipe: trivy/patched-images/image-automation-controller/Dockerfile
+  reason: "Forked 2026-12-10 (tm e4bc1270, cve-scanner) at upstream v1.3.1. Deployed v1.3.0 (Alpine 3.24.3) scanned 4 HIGH. Plain v1.3.1 (newest release, 2026-11-20, Alpine 3.24.4) still scans (aquasec/trivy:latest, --ignore-unfixed --severity CRITICAL,HIGH, arm64) 0 CRITICAL + 4 HIGH: busybox/busybox-binsh/ssl_client 1.37.0-r31 (CVE-2026-140044, fix r32), libcrypto3/libssl3 3.5.9-r0 (CVE-2026-107494 fix 3.5.10-r0, CVE-2026-124709 fix 3.5.9-r2) and golang.org/x/net v0.61.0 in the binary (CVE-2026-78661, fix 0.62.0). Recipe as the kustomize-controller fork: the exact v1.3.1 source built with upstream's own command (CGO_ENABLED=0, -trimpath -a) on golang:1.27-alpine with one dependency change, golang.org/x/net v0.61.0 -> v0.62.0 (pinned), copied over the upstream v1.3.1 image after `apk upgrade`. Entrypoint and USER 65534 unchanged. This build: 0 CRITICAL + 0 HIGH (alpine 0, gobinary 0). Changelog v1.3.0 -> v1.3.1 is patch-only: checkout no longer deletes symlink targets when the push branch removes a symlinked file, no default-ServiceAccount lookup for the generic/github Git providers, credentials-cache key fix, fluxcd/pkg bumps, a log-message rename; upstream config/manager diff is the tag only, no CRD changes. auto_refresh left on: unlike kustomize-controller, a broken image-automation-controller can't stop Flux applying its own revert. Revert to plain upstream once a fluxcd tag ships x/net >= 0.62.0 and the Alpine fixes (reconcile-scanner watches upstream_image)."
+  patched_date: "2026-12-10"
+  critical: 0
+  high: 4
+
 - workload: default/DaemonSet/mdns-repeater-worker
   strategy: frozen-rebuild
   patched_image: 127.0.0.1:30500/mdns-repeater:1.20261206.0032

@@ -1,0 +1,35 @@
+# Frozen-rebuild patch of ghcr.io/fluxcd/image-automation-controller.
+#
+# Forked 2026-12-10 (tm e4bc1270, cve-scanner) at v1.3.1. The deployed v1.3.0
+# (Alpine 3.24.3) had 4 HIGH; plain v1.3.1 (newest release, 2026-11-20) still
+# carries busybox/ssl_client 1.37.0-r31 (CVE-2026-140044, fix r32),
+# libcrypto3/libssl3 3.5.9-r0 (CVE-2026-107494 fix 3.5.10-r0, CVE-2026-124709
+# fix 3.5.9-r2) and, in the Go binary, golang.org/x/net v0.61.0
+# (CVE-2026-78661, fix 0.62.0).
+#
+# Recipe (same shape as the kustomize-controller fork):
+#   1. build stage: the exact v1.3.1 source, upstream's own build command
+#      (CGO_ENABLED=0, -trimpath -a), with ONE dependency change:
+#      golang.org/x/net v0.61.0 -> v0.62.0 (pinned, the fix version).
+#   2. runtime: the upstream v1.3.1 image itself (ca-certificates, USER 65534,
+#      ENTRYPOINT), `apk upgrade`d, with the rebuilt binary copied over
+#      /usr/local/bin/image-automation-controller.
+ARG SRC_REF=v1.3.1
+
+FROM --platform=$BUILDPLATFORM docker.io/library/golang:1.27-alpine AS build
+ARG SRC_REF
+ARG TARGETOS
+ARG TARGETARCH
+RUN apk add --no-cache git
+RUN git clone --depth 1 --branch ${SRC_REF} \
+      https://github.com/fluxcd/image-automation-controller.git /workspace
+WORKDIR /workspace
+RUN go get golang.org/x/net@v0.62.0 && go mod tidy
+RUN CGO_ENABLED=0 GOOS=${TARGETOS} GOARCH=${TARGETARCH} \
+      go build -trimpath -a -o /out/image-automation-controller main.go
+
+FROM ghcr.io/fluxcd/image-automation-controller:${SRC_REF}
+USER root
+RUN apk update && apk upgrade --no-cache
+COPY --from=build /out/image-automation-controller /usr/local/bin/image-automation-controller
+USER 65534:65534
