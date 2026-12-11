@@ -54,7 +54,7 @@ spec:
             runAsNonRoot: true
           containers:
             - name: render
-              image: ghcr.io/ennui2342/birdbox-watcher:1.20261208.12 # {"$imagepolicy": "flux-system:birdbox-watcher"}
+              image: ghcr.io/ennui2342/birdbox-watcher:1.20261211.13 # {"$imagepolicy": "flux-system:birdbox-watcher"}
               command: ["python", "-m", "birdbox_watcher.render", "--live"]
               env:
                 - name: BIRDBOX_MOUNT
@@ -149,7 +149,7 @@ spec:
             runAsNonRoot: true
           containers:
             - name: render
-              image: ghcr.io/ennui2342/birdbox-watcher:1.20261208.12 # {"$imagepolicy": "flux-system:birdbox-watcher"}
+              image: ghcr.io/ennui2342/birdbox-watcher:1.20261211.13 # {"$imagepolicy": "flux-system:birdbox-watcher"}
               command: ["python", "-m", "birdbox_watcher.render", "--nightly"]
               env:
                 - name: BIRDBOX_MOUNT
