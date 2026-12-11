@@ -396,7 +396,7 @@ automation, this repo's Dependabot, the reconcile scanner), deploy routes and th
 the scanner files, and what isn't covered (off-cluster devices). Read it before changing how
 anything is updated or deployed. What follows is the mechanics.
 
-Weekly Trivy scan (`monitoring/cve-scanner` CronJob, Monday 07:00 UK time, `trivy/trivy.yaml`) files one
+Weekly Trivy scan (`monitoring/cve-scanner` CronJob, Monday 03:30 UK time, 1h limit, `trivy/trivy.yaml`) files one
 `tm` task per vulnerable image (OS and library CVEs; our own and forked images are scanned in a
 second `own-scan` pass, since `trivy kubernetes` can't reach the local registry or our arm64-only
 images, and an image no pass can read files a `CVE scanner could not scan` task) (`+cli.claude-code.k8s <cli.cve-scanner`), deduping on creation and

@@ -1765,7 +1765,7 @@ newest as the only restore point.
 
 ## CVE Patch Management
 
-The `monitoring/cve-scanner` CronJob (Monday 07:00, `trivy/trivy.yaml`) scans the live cluster
+The `monitoring/cve-scanner` CronJob (Monday 03:30, `trivy/trivy.yaml`, 1h limit) scans the live cluster
 weekly with Trivy and files a `tm` task per vulnerable image, tagged `+cli.claude-code.k8s
 <cli.cve-scanner`. It dedupes on creation (one task per image, updated in place if the CVE set
 changes, auto-closed if the image is no longer flagged) and skips filing tasks entirely for

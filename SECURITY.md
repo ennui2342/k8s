@@ -163,7 +163,7 @@ keep them in step:
 
 ## The auditor: cve-scanner
 
-`monitoring/cve-scanner` (`trivy/trivy.yaml`), Mondays 07:00 UK time. Every run:
+`monitoring/cve-scanner` (`trivy/trivy.yaml`), Mondays 03:30 UK time (1h limit). Every run:
 
 1. **`scan`**: `trivy kubernetes` over every workload (OS packages, language packages, Go
    binaries; HIGH and CRITICAL with a fix available).

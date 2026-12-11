@@ -144,6 +144,7 @@ run time where there's no limit.
 | 02:30 | competitor-keeper (aswarm) | `/Volumes/SSD/pipelines/competitor-keeper.yaml` | 2h | C&C briefing, emailed when done; the Monday edition also does the monthly checks (was 08:15) |
 | Mon 02:30 | syncthing-conflict-monitor (CronJob) | `syncthing/cronjob.yaml` | 1h (usually 15–35 min) | (was Mon 09:00) |
 | 02:30–04:50 | opsimath nightly batch (Solid Queue) | `~/projects/opsimath/config/recurring.yml` | ~ each job | line wants 02:30, known editions 02:40, wishlist 02:50, anchored refresh 03:30, decision sweep 03:45, mobile snapshot 03:55, eBay sweep 04:00 (~15 min), digest 04:30, cover warm-up 04:40 (~9 min). opsimath's `recurring_schedule_test.rb` keeps every nightly job starting inside 02:00–05:00 |
+| Mon 03:30 | cve-scanner (CronJob) | `trivy/trivy.yaml` | 1h | Weekly Trivy scan + own-scan pass; files the week's CVE tasks before the Monday 21:50 patched-refresh and the 22:00 agent ticks. Measured 19m36s (2026-11-30), 18m39s (2026-12-07). After isfdb-refresh and syncthing-conflict-monitor so the NFS-heavy Monday jobs don't overlap (was Mon 07:00 until 2026-12-11, tm `e319dcf9`) |
 | 03:30 | master datastore backup (node cron) | master's root crontab, `master-backup/k3s-backup.sh` | ~1 min | |
 | 04:00 | isfdb-weekly-monitor (aswarm) | `/Volumes/SSD/pipelines/isfdb-weekly-monitor.yaml` | ~1 min | Daily, despite the name (was 06:30) |
 | 04:12 | Home Assistant recorder purge | HA built-in | | HA's default time; not checked against its config (tm `84e1abe8`) |
@@ -151,7 +152,6 @@ run time where there's no limit.
 | 04:30 | home-energy-monitor (CronJob) | `home-energy/cronjob.yaml` | 15 min | (was 06:15) |
 | **05:10–05:55** | **node maintenance window: reboots, if pending** | `node-provisioning/` timers | | |
 | ~06:00–07:00 | apt-daily-upgrade (node timer) | stock Ubuntu, every node | | Jittered. A kernel it installs reboots in the next night's slot |
-| Mon 07:00 | cve-scanner (CronJob) | `trivy/trivy.yaml` | none yet (~20 min) | **Daytime, pending:** first run with the own-scan pass took 19m36s (2026-11-30). Its slot and a hard limit are tm `e319dcf9` |
 | weekdays 10:30, 12:30, 14:30 UTC | Dependabot auto-merge sweep (GitHub Actions) | each app repo's `.github/workflows/dependabot.yml` | | **Daytime by design:** merges deploy; the workflow merges only on weekdays 10:00–15:00 UK (the UTC cron is GitHub's only option). GitHub runs it unreliably: tm `5342d2e2` |
 | Wed 11:00 UTC | weekly patch rebuild of our own images (GitHub Actions) | each app repo's `.github/workflows/build.yml` (`schedule`, no-cache) | | **Daytime by design:** each rebuild deploys (Flux image automation), so it sits in the weekday 10:00–15:00 UK window, the day after Tuesday's Dependabot run. Being added repo by repo (SECURITY.md, tm `23b7de0d`) |
 | 12:00 | allsky-expire (CronJob) | `allsky/expire-cronjob.yaml` | none | **Daytime by design:** the camera uploads all night, so night is when the images volume is busiest |
@@ -171,5 +171,7 @@ run time where there's no limit.
   - This register moved out of CLAUDE.md into this file.
 - **2026-12-09**: the weekly patched-image refresh (Mon 21:50) added, taking routine fork rebuilds
   off the orchestrator's upgrade ticks (tm `cf6afaff`).
+- **2026-12-11**: cve-scanner moved from Mon 07:00 into the app jobs window (Mon 03:30) with a
+  1h limit, set from its two measured runs (tm `e319dcf9`).
 - **2026-12-11**: the agent dispatcher took over the k8s agent from the agent-orchestrator
   (retired): same windows, one k8s task at a time, plus untagged k8s tasks it never ran.

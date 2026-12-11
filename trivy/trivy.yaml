@@ -983,11 +983,16 @@ metadata:
   name: cve-scanner
   namespace: monitoring
 spec:
-  schedule: "0 7 * * 1"
+  # App jobs window (SCHEDULE.md): Mon 03:30 + 1h limit finishes by 04:30. After
+  # isfdb-refresh (02:00, 1h) and syncthing-conflict-monitor (02:30, 1h), so the
+  # NFS-heavy Monday jobs don't overlap. Measured 19m36s (2026-11-30) and 18m39s
+  # (2026-12-07), so the limit is ~3x. Was Mon 07:00 until 2026-12-11 (tm e319dcf9).
+  schedule: "30 3 * * 1"
   timeZone: Europe/London
   concurrencyPolicy: Forbid
   jobTemplate:
     spec:
+      activeDeadlineSeconds: 3600
       ttlSecondsAfterFinished: 604800
       template:
         spec:
