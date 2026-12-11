@@ -318,3 +318,13 @@
   patched_date: "2026-12-09"
   critical: 0
   high: 13
+
+- workload: monitoring/Deployment/telegraf
+  strategy: frozen-rebuild
+  patched_image: 127.0.0.1:30500/telegraf:1.40.4-patched-20261211
+  upstream_image: telegraf:1.40.4
+  build_recipe: trivy/patched-images/telegraf/Dockerfile
+  reason: "Forked 2026-12-11 (tm fdda857f, cve-scanner) while upgrading plain telegraf:1.40.3 -> 1.40.4. 1.40.3 scanned 4 HIGH fixable: CVE-2025-6020 (libpam), CVE-2026-124851 (libzstd1), CVE-2026-85091 (zlib1g) and CVE-2026-78661 (golang.org/x/net in the binary). 1.40.4 (2026-11-23, Docker Hub rebuild 2026-11-26) bumps x/net to v0.63.0, clearing the Go CVE, but its Debian 12.15 layer still lags bookworm-security: 5 HIGH fixable OS CVEs (the 3 above plus CVE-2026-53613 util-linux and CVE-2026-136270 libc6; aquasec/trivy:latest, --ignore-unfixed --severity CRITICAL,HIGH, linux/arm64). Same-base apt-get upgrade clears all of them: this build scans 0 CRITICAL + 0 HIGH (debian 0, gobinary 0). Changelog 1.40.3 -> 1.40.4 is bugfix + dependency bumps only; the one behaviour change (#20208, timestamp_tz defaults to UTC) doesn't apply: this config parses no timestamps (mqtt_consumer json without json_time_key, statsd, snmp, regex processor, influxdb outputs). Telegraf was plain upstream (digest-pinned) from 2026-10-07 until this fork; revert to a plain telegraf:1.40.x tag once an upstream rebuild scans clean of OS CVEs."
+  patched_date: "2026-12-11"
+  critical: 0
+  high: 0

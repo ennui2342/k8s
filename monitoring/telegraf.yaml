@@ -192,10 +192,9 @@ spec:
                     operator: DoesNotExist
       containers:
       - name: telegraf
-        # Digest-pinned: Docker Hub rebuilds official-image tags in place (e.g. 1.40.1
-        # on 2026-10-06 for pcre2 CVE-2026-103111), and IfNotPresent would silently
-        # reuse a node's cached pre-rebuild layer without the digest.
-        image: telegraf:1.40.3@sha256:2958e3cbdc22d702ebd4a1e2db004c564f52a866551a65817eea26011407ea66
+        # Local fork of telegraf:1.40.4 + bookworm-security apt upgrade (tm fdda857f,
+        # see trivy/patched-images.yaml). Dated, immutable tag in the local registry.
+        image: 127.0.0.1:30500/telegraf:1.40.4-patched-20261211
         imagePullPolicy: IfNotPresent
         env:
         - name: HOSTNAME
