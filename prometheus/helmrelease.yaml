@@ -405,6 +405,24 @@ spec:
       # override once the chart's default is >= v2.21.0 (SECURITY.md Exceptions).
       image:
         tag: v2.21.0
+      # Keep KSM's own pod name and IP out of the series it exports (tm a198764f).
+      # With honorLabels, a metric that has its own `pod` label (kube_pod_*) keeps
+      # it; every other one (kube_job_failed, kube_deployment_*, ...) used to get
+      # the KSM pod's name and IP:port as `pod`/`instance`. So each KSM restart
+      # (upgrade, reboot, eviction) gave every KSM alert new series: its `for:`
+      # timer restarted, Alertmanager saw a new alert, and health-monitor (which
+      # dedups on the fingerprint) closed the task and filed a fresh one, dropping
+      # its §wait and notes. Single replica, so a constant instance is safe (two
+      # KSM pods mid-rollout give identical targets, which Prometheus dedups).
+      prometheus:
+        monitor:
+          http:
+            relabelings:
+              - action: labeldrop
+                regex: pod
+              - action: replace
+                targetLabel: instance
+                replacement: kube-state-metrics
       collectors:
         - cronjobs
         - daemonsets
