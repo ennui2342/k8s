@@ -31,7 +31,7 @@ spec:
                         operator: DoesNotExist
           containers:
             - name: monitor
-              image: ghcr.io/ennui2342/home-energy:1.20261201.35 # {"$imagepolicy": "flux-system:home-energy"}
+              image: ghcr.io/ennui2342/home-energy:1.20261211.36 # {"$imagepolicy": "flux-system:home-energy"}
               args: ["auto"]
               envFrom:
                 - secretRef:
