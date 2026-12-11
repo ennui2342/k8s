@@ -1831,5 +1831,5 @@ DRY_RUN=1 ONLY=postgres /opt/homebrew/bin/python3 trivy/patched-images/refresh.p
 ONLY=postgres NO_WAIT=1 /opt/homebrew/bin/python3 trivy/patched-images/refresh.py   # deploys now: daytime needs a reason
 ```
 
-`auto_refresh: false` on an entry opts it out (kustomize-controller: a broken Flux controller
-couldn't apply its own revert).
+`auto_refresh: false` on an entry opts it out (kustomize-controller and source-controller: a broken
+Flux controller couldn't apply, or fetch, its own revert).

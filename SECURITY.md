@@ -93,7 +93,7 @@ our own image tags, belongs to Flux, and this repo's Dependabot ignores `ghcr.io
    CVE, the next scan flags it and a fork is made *at that newer version*, handing the line to
    the reconcile scanner.
 
-Routine rebuilds are automatic since 2026-12-09 (tm `cf6afaff`); the specialist handles what a rebuild can't fix. `auto_refresh: false` in `patched-images.yaml` opts a fork out (kustomize-controller: a broken one couldn't apply its own revert).
+Routine rebuilds are automatic since 2026-12-09 (tm `cf6afaff`); the specialist handles what a rebuild can't fix. `auto_refresh: false` in `patched-images.yaml` opts a fork out (kustomize-controller and source-controller: a broken one couldn't apply, or fetch, its own revert).
 
 ## Deploy routes
 
