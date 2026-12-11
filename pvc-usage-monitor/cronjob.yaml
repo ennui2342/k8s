@@ -167,10 +167,11 @@ data:
     # and never auto-close that PVC's over-budget task: no data is not "fine".
     # (CLAUDE.md, Monitoring & Alerting: an unreachable data source fails loud.)
     #
-    # Known blind spot: Postgres data dirs (opsimath-db, birdbox-db,
-    # mg-reporting-db) are 0700 uid 999 on the NAS and the SSH account can't
-    # read them, so du sees ~24K. Those come back as "partial" and are logged,
-    # not tasked (see tm task filed 2026-12-11 for NAS-side read access).
+    # Known blind spot: 8 directories have subdirectories the NAS SSH account
+    # can't read (database datadirs owned by their container uid, mode 0700:
+    # opsimath/birdbox/mg-reporting Postgres read ~24K, plus allsky/isfdb
+    # MariaDB, influxdb, grafana, trivy-cache). Those come back "partial" (a
+    # lower bound) and are logged, not tasked per run: tm c270768a.
     PER_DIR_TIMEOUT = 900
     SSH_TIMEOUT = 2400   # under activeDeadlineSeconds (2700)
 
