@@ -51,7 +51,7 @@ data:
     # a PVC's declared Gi size is bookkeeping only. Nothing stops an app
     # writing far past it; this is what catches that before it starves
     # every other app sharing the same physical disk.
-    import json, subprocess, os, sys, re, hashlib
+    import json, subprocess, os, sys, re, shlex
 
     TM_API = 'http://api.tm.svc.cluster.local:8081'
     DISCORD_WEBHOOK = os.environ.get('DISCORD_WEBHOOK', '')
@@ -153,58 +153,119 @@ data:
     print(f'Tracking {len(pv_by_basename)} nfs-client-backed PV(s)')
 
     # --- Real per-directory usage from the NAS itself ---
-    # `du -sk -d 1` over ~16GB of (mostly small) files takes ~2-3min warm and
-    # can push well past that under NAS load (e.g. a RAID resync — flapped every
-    # 2h through the 2026-09-08 rebuild, tm 92809f27). activeDeadlineSeconds is
-    # 600 to give it room; this subprocess timeout is the inner guard so a
-    # genuinely-stuck NAS exits the job cleanly (like the "no output" path
-    # below) instead of the pod being SIGKILLed at the deadline.
+    # One `du -sk` per bound PV directory (not one `du -d 1` over the whole
+    # export), each with its own timeout, so one slow tree costs only its own
+    # measurement instead of the whole run. Until 2026-12-11 (tm f508e8d5) this was
+    # a single `du -sk -d 1 /mnt/md0/k8s` with a 480s timeout every 2h, and it
+    # timed out on every run from ~2026-11-26: the NAS stats ~200 files/s, and
+    # Loki's chunk store (~43k files, ~230s) plus opsimath-storage's cover cache
+    # (also >240s) plus indi-allsky-images (~67s) plus orphaned trees nobody
+    # budgets (backups, #recycle) no longer fit. The timeout path exited 0, so
+    # the check was dark for two weeks with nothing alerting.
+    #
+    # Directories that can't be measured now file a task (PVCUsageUnmeasured),
+    # and never auto-close that PVC's over-budget task: no data is not "fine".
+    # (CLAUDE.md, Monitoring & Alerting: an unreachable data source fails loud.)
+    #
+    # Known blind spot: Postgres data dirs (opsimath-db, birdbox-db,
+    # mg-reporting-db) are 0700 uid 999 on the NAS and the SSH account can't
+    # read them, so du sees ~24K. Those come back as "partial" and are logged,
+    # not tasked (see tm task filed 2026-12-11 for NAS-side read access).
+    PER_DIR_TIMEOUT = 900
+    SSH_TIMEOUT = 2400   # under activeDeadlineSeconds (2700)
+
+    dirs = sorted(pv_by_basename)
+    remote = (
+        'cd ' + shlex.quote(NAS_BASE_PATH) + ' || exit 3; '
+        'for d in "$@"; do s=$(date +%s); '
+        f'out=$(timeout {PER_DIR_TIMEOUT} nice -n 19 du -sk -- "$d" 2>&1); rc=$?; '
+        'printf "@@@\\t%s\\t%s\\t%s\\n" "$rc" "$(( $(date +%s) - s ))" "$d"; '
+        'printf "%s\\n" "$out"; done'
+    )
+    cmd = 'sh -c ' + shlex.quote(remote) + ' _ ' + ' '.join(shlex.quote(d) for d in dirs)
+
+    ssh_error = None
+    blocks = {}
     try:
         r = subprocess.run(
             ['ssh', '-p', NAS_PORT, '-i', '/ssh/id_rsa',
              '-o', 'StrictHostKeyChecking=no', '-o', 'BatchMode=yes', '-o', 'ConnectTimeout=10',
-             NAS_HOST, f'du -sk -d 1 {NAS_BASE_PATH}'],
-            capture_output=True, text=True, timeout=480
+             NAS_HOST, cmd],
+            capture_output=True, text=True, timeout=SSH_TIMEOUT
         )
-    except subprocess.TimeoutExpired:
-        print('Warning: NAS du did not finish within 480s — skipping this run', file=sys.stderr)
-        sys.exit(0)
-    # Nonzero exit is expected — du reports "Permission denied" on some
-    # subdirectories it can't descend into (that's fine, -d 1 doesn't need
-    # to) but still exits 1 for it. stdout is unaffected either way.
-    if not r.stdout.strip():
-        print(f'Warning: could not reach NAS or got no du output: {r.stderr[:300]}', file=sys.stderr)
-        sys.exit(0)
+        out = r.stdout
+        if r.returncode == 255 or not out.strip():
+            ssh_error = f'ssh exit {r.returncode}: {r.stderr.strip()[:300]}'
+    except subprocess.TimeoutExpired as e:
+        out = e.stdout.decode() if isinstance(e.stdout, bytes) else (e.stdout or '')
+        print(f'Warning: NAS du loop hit the {SSH_TIMEOUT}s overall timeout', file=sys.stderr)
+
+    cur = None
+    for line in out.split('\n'):
+        if line.startswith('@@@\t'):
+            _, rc, elapsed, d = line.split('\t', 3)
+            cur = blocks[d] = {'rc': int(rc), 'elapsed': int(elapsed), 'lines': []}
+        elif cur is not None and line:
+            cur['lines'].append(line)
+
+    # Per directory: ('ok', bytes) | ('partial', lower-bound bytes) | ('unmeasured', reason)
+    results = {}
+    for d in dirs:
+        b = blocks.get(d)
+        if b is None:
+            results[d] = ('unmeasured', ssh_error or 'not reached before the overall timeout')
+            continue
+        if b['rc'] == 124:
+            results[d] = ('unmeasured', f'du timed out after {PER_DIR_TIMEOUT}s')
+            print(f'{d}: unmeasured (timed out after {PER_DIR_TIMEOUT}s)')
+            continue
+        size = None
+        for l in b['lines']:
+            parts = l.split('\t', 1)
+            if len(parts) == 2 and parts[1] == d and parts[0].isdigit():
+                size = int(parts[0]) * 1024
+        if size is None:
+            results[d] = ('unmeasured', f'no du total (exit {b["rc"]}): {" | ".join(b["lines"])[:200]}')
+        elif any('Permission denied' in l for l in b['lines']):
+            results[d] = ('partial', size)
+        else:
+            results[d] = ('ok', size)
+        print(f'{d}: {results[d][0]} {size or 0} bytes in {b["elapsed"]}s')
 
     issues = []
     existing_tasks = get_existing_tasks()
-    seen_markers = set()
+    # PVCUsageCheck targets whose over-budget task must stay open: over threshold, or
+    # not provably under it (unmeasured, or a partial read). Every other open
+    # PVCUsageCheck task is closed below. (Before 2026-12-11 the close loop kept
+    # every *measured* PVC's task open, so a PVC back under budget never closed.)
+    keep_open = set()
+    unmeasured = {}          # PVCUsageUnmeasured target -> reason
 
-    for line in r.stdout.strip().split('\n'):
-        parts = line.split('\t', 1)
-        if len(parts) != 2:
-            continue
-        size_kb_str, path = parts
-        if path == NAS_BASE_PATH:
-            continue  # grand total line, not a per-PVC entry
-        basename = path.rsplit('/', 1)[-1]
-        pv_info = pv_by_basename.get(basename)
-        if not pv_info:
-            continue  # not a currently-bound PVC's directory (orphaned data, or non-nfs-client)
+    if ssh_error and not blocks:
+        unmeasured['NAS'] = ssh_error
 
-        try:
-            used_bytes = int(size_kb_str) * 1024
-        except ValueError:
-            continue
-
+    for d in dirs:
+        pv_info = pv_by_basename[d]
         ns, name = pv_info['namespace'], pv_info['name']
+        m = marker(ns, name)
+        kind, val = results[d]
+        if kind == 'unmeasured':
+            keep_open.add(f'{ns}/{name}')
+            if 'NAS' not in unmeasured:
+                unmeasured[f'{ns}/{name}'] = f'{d}: {val}'
+            continue
+        if kind == 'partial':
+            print(f'Partial: {ns}/{name} ({d}) has unreadable subdirectories; {val} bytes is a lower bound')
+
+        used_bytes = val
         requested = pv_info['requested_bytes']
         ratio = used_bytes / requested if requested else 0
-        m = marker(ns, name)
-        seen_markers.add(m)
 
         if ratio <= THRESHOLD:
+            if kind == 'partial':
+                keep_open.add(f'{ns}/{name}')
             continue
+        keep_open.add(f'{ns}/{name}')
 
         if any(m in t.get('text', '') for t in existing_tasks):
             print(f'Already tracked: {ns}/{name} ({ratio:.0%})')
@@ -223,17 +284,48 @@ data:
             'priority': '!2',
         })
 
+    # A directory (or the NAS) that couldn't be measured is itself a task: no data
+    # must never look like "checked, all under budget".
+    for target, reason in unmeasured.items():
+        um = f'PVCUsageUnmeasured: {target}'
+        if any(um in t.get('text', '') for t in existing_tasks):
+            print(f'Already tracked: {um}')
+            continue
+        what = 'reach the NAS' if target == 'NAS' else f'measure PVC {target}'
+        issues.append({
+            'title': f'pvc-usage-monitor could not {what}',
+            'notes': (
+                f'* Reason: {reason}\n'
+                f'* The per-PVC budget check is blind here until this clears; the task '
+                f'auto-closes on the next run that measures it. See pvc-usage-monitor/cronjob.yaml.\n'
+                f'* {um}'
+            ),
+            'priority': '!3',
+        })
+
     # Close tasks whose PVC has dropped back under threshold (or been deleted/unmatched)
     closed = []
     for t in existing_tasks:
         if t.get('status') != 'open':
             continue
-        mm = re.search(r'PVCUsageCheck:\s*(\S+)', t.get('text', ''))
-        if not mm or mm.group(1) in {s.split(': ', 1)[-1] for s in seen_markers}:
+        text = t.get('text', '')
+        mm = re.search(r'PVCUsageCheck:\s*(\S+)', text)
+        um = re.search(r'PVCUsageUnmeasured:\s*(\S+)', text)
+        if mm:
+            if 'NAS' in unmeasured or mm.group(1) in keep_open:
+                continue
+            note = f'usage back under {THRESHOLD:.0%} (or the PVC is gone)'
+        elif um:
+            if um.group(1) in unmeasured:
+                continue
+            if um.group(1) != 'NAS' and 'NAS' in unmeasured:
+                continue  # NAS unreachable: still unknown
+            note = 'measured again'
+        else:
             continue
-        print(f'Closing {t["id"]}: {mm.group(1)} back under {THRESHOLD:.0%}')
-        if update_task(t['id'], set_status(t['text'] + '\n* Resolved: usage back under threshold', 'closed')):
-            closed.append(t['text'].split('\n', 1)[0])
+        print(f'Closing {t["id"]}: {note}')
+        if update_task(t['id'], set_status(text + f'\n* Resolved: {note}', 'closed')):
+            closed.append(text.split('\n', 1)[0])
 
     created = []
     if issues:
@@ -242,12 +334,12 @@ data:
             if create_task(issue['title'], issue['notes'], issue['priority']):
                 created.append(issue)
     else:
-        print('No PVCs over threshold')
+        print('Nothing new to file')
 
     if (created or closed) and DISCORD_WEBHOOK:
         lines = ['**PVC Usage Monitor**']
         if created:
-            lines.append(f'{len(created)} over-budget PVC(s):')
+            lines.append(f'{len(created)} new task(s):')
             lines.append('```')
             for issue in created:
                 lines.append(issue['title'])
@@ -273,22 +365,23 @@ metadata:
   name: pvc-usage-monitor
   namespace: monitoring
 spec:
-  schedule: "0 */2 * * *"
+  # Daily in the 02:00-05:00 app jobs window (SCHEDULE.md), not every 2h: the
+  # walk is now ~10 min of NAS stat load (Loki chunks, opsimath covers, the
+  # all-sky archive), and a self-imposed budget check doesn't need 2-hourly
+  # freshness. Was "0 */2 * * *" (UTC) until 2026-12-11 (tm f508e8d5).
+  schedule: "40 2 * * *"
+  timeZone: Europe/London
   concurrencyPolicy: Forbid
   jobTemplate:
     spec:
-      # 3600s, not the repo-standard 604800 (7d): mounts no RWO PVC, and on the
-      # 0 */2 schedule this clears an isolated transient failure (e.g. a kubectl
-      # API or NAS SSH blip) well before the next run, instead of letting it
-      # linger a week re-firing KubeJobFailed; a persistent failure still
-      # re-alerts via a fresh Failed Job every 2h. See LINT.md.
-      ttlSecondsAfterFinished: 3600
-      # 600, not 300: the NAS `du` walk (monitor.py) runs ~2-3min warm and
-      # overran 300s every run through the 2026-09-08 RAID rebuild
-      # (tm 92809f27, DeadlineExceeded flapping every 2h). 600 gives it 2x
-      # headroom; monitor.py also has an inner 480s timeout on the du itself
-      # so a stuck NAS exits cleanly rather than hitting this deadline.
-      activeDeadlineSeconds: 600
+      # Daily: the repo-standard 7d (LINT.md).
+      ttlSecondsAfterFinished: 604800
+      backoffLimit: 0
+      # 45 min: 02:40 + 45 = 03:25, inside the window and clear of the 03:30
+      # jobs. monitor.py's own limits sit under it (900s per directory, 2400s
+      # for the whole SSH loop) so a slow NAS ends in a clean run that files
+      # PVCUsageUnmeasured tasks, not a DeadlineExceeded kill.
+      activeDeadlineSeconds: 2700
       template:
         spec:
           serviceAccountName: pvc-usage-monitor

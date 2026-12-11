@@ -144,6 +144,7 @@ run time where there's no limit.
 | 02:30 | competitor-keeper (aswarm) | `/Volumes/SSD/pipelines/competitor-keeper.yaml` | 2h | C&C briefing, emailed when done; the Monday edition also does the monthly checks (was 08:15) |
 | Mon 02:30 | syncthing-conflict-monitor (CronJob) | `syncthing/cronjob.yaml` | 1h (usually 15–35 min) | (was Mon 09:00) |
 | 02:30–04:50 | opsimath nightly batch (Solid Queue) | `~/projects/opsimath/config/recurring.yml` | ~ each job | line wants 02:30, known editions 02:40, wishlist 02:50, anchored refresh 03:30, decision sweep 03:45, mobile snapshot 03:55, eBay sweep 04:00 (~15 min), digest 04:30, cover warm-up 04:40 (~9 min). opsimath's `recurring_schedule_test.rb` keeps every nightly job starting inside 02:00–05:00 |
+| 02:40 | pvc-usage-monitor (CronJob) | `pvc-usage-monitor/cronjob.yaml` | 45 min (900s per directory, 2400s SSH loop) | Per-PVC `du` on the NAS against each PVC's requested size. Was every 2h (UTC) until 2026-12-11; moved here because the walk grew to ~10 min of NAS stat load (tm `f508e8d5`). Finishes before the 03:30 jobs |
 | Mon 03:30 | cve-scanner (CronJob) | `trivy/trivy.yaml` | 1h | Weekly Trivy scan + own-scan pass; files the week's CVE tasks before the Monday 21:50 patched-refresh and the 22:00 agent ticks. Measured 19m36s (2026-11-30), 18m39s (2026-12-07). After isfdb-refresh and syncthing-conflict-monitor so the NFS-heavy Monday jobs don't overlap (was Mon 07:00 until 2026-12-11, tm `e319dcf9`) |
 | 03:30 | master datastore backup (node cron) | master's root crontab, `master-backup/k3s-backup.sh` | ~1 min | |
 | 04:00 | isfdb-weekly-monitor (aswarm) | `/Volumes/SSD/pipelines/isfdb-weekly-monitor.yaml` | ~1 min | Daily, despite the name (was 06:30) |
@@ -173,5 +174,6 @@ run time where there's no limit.
   off the orchestrator's upgrade ticks (tm `cf6afaff`).
 - **2026-12-11**: cve-scanner moved from Mon 07:00 into the app jobs window (Mon 03:30) with a
   1h limit, set from its two measured runs (tm `e319dcf9`).
+  pvc-usage-monitor moved from every 2h (UTC) to daily 02:40 UK, 45 min limit (tm `f508e8d5`).
 - **2026-12-11**: the agent dispatcher took over the k8s agent from the agent-orchestrator
   (retired): same windows, one k8s task at a time, plus untagged k8s tasks it never ran.

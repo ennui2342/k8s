@@ -31,10 +31,10 @@ automated update rather than by design. Every `CronJob.spec.jobTemplate.spec` (s
 **Value depends on the schedule frequency:**
 
 - **Daily or less frequent** (weekly/monthly — `trivy`, `isfdb-refresh`, `os-eol-scanner`,
-  `syncthing`): `ttlSecondsAfterFinished: 604800` (7 days) — long enough to inspect a failed
+  `syncthing`, `pvc-usage-monitor`): `ttlSecondsAfterFinished: 604800` (7 days) — long enough to inspect a failed
   run's logs before it's swept, short enough that pods don't accumulate indefinitely.
 - **Sub-daily** (every few hours or less — `nas-diskio-monitor` `*/5`, `nas-monitor` `*/15`,
-  `health-monitor` `*/30`, `linkding-task-sync` `*/30`, `pvc-usage-monitor` `0 */2`):
+  `health-monitor` `*/30`, `linkding-task-sync` `*/30`):
   `ttlSecondsAfterFinished: 3600` (1 hour). Confirmed live 2026-08-26 and again 2026-08-28 (tm
   tasks around `50cad5c2` / `d88f06c9`): with a 7-day TTL, a *single* transient failure (one slow
   SSH round-trip, one brief NAS/InfluxDB blip) leaves a Failed Job object sitting for the full
