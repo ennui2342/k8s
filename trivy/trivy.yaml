@@ -517,6 +517,46 @@ data:
     # visible in tm, repeating them every week is exactly the noise a human
     # tunes out, see feedback_boyscout_or_ticket / alert-needs-a-task
     # principle in CLAUDE.md's Monitoring & Alerting section).
+    # A tag bump (upstream bump, patched-refresh's weekly fork rebuild) changes
+    # the image key, so the title prefix no longer matches and a fresh task was
+    # filed while the old one auto-closed as "no longer flagged", losing its
+    # triage (§wait, Blocked-By, notes): mariadb 11.8.9 -> 11.8.10 re-filed the
+    # same gosu residual as a new task, 2026-12-07 (tm 31bc0e2e). So before
+    # filing, look for a task on the same repository, sharing a workload, whose
+    # own tag is no longer in the scan, and retitle that one instead.
+    TITLE_IMAGE_RE = re.compile(r'^Update (.+?) — \d')
+
+    def repo_of(image):
+        ref = image.split(' (', 1)[0].split('@', 1)[0]
+        head, _, last = ref.rpartition('/')
+        name = last.split(':', 1)[0]
+        return f'{head}/{name}' if head else name
+
+    retagged_ids = set()
+
+    def find_retagged(image, info, fingerprint):
+        if not info['workloads']:
+            return None
+        candidates = []
+        for t in cve_scanner_tasks:
+            if t['id'] in retagged_ids or t.get('status') in ('closed', None):
+                continue
+            m = TITLE_IMAGE_RE.match(t.get('text', ''))
+            if not m:
+                continue
+            old_image = m.group(1)
+            if old_image == image or old_image in images or repo_of(old_image) != repo_of(image):
+                continue
+            wl_m = re.search(r'^\* Workloads: (.+)$', t['text'], re.M)
+            if not wl_m or not set(wl_m.group(1).split(', ')) & info['workloads']:
+                continue
+            same_hash = f'CVEHash: {fingerprint}' in t['text']
+            candidates.append((not same_hash, t.get('created_at', ''), t, old_image))
+        if not candidates:
+            return None
+        candidates.sort(key=lambda c: (c[0], c[1]))
+        return candidates[0][2], candidates[0][3]
+
     seen_images = set()
     new_findings = []
     updated_findings = []
@@ -584,6 +624,28 @@ data:
 
         existing = find_task(prefix, cve_scanner_tasks)
         if existing is None:
+            old = find_retagged(image, info, fingerprint)
+            if old is not None:
+                t, old_image = old
+                retagged_ids.add(t['id'])
+                note = f'\n* Retagged by cve-scanner {date.today()}: {old_image} -> {image} (same task, triage kept)'
+                if t.get('status') == 'open':
+                    # Open: rewrite like any CVE-set change, under the new title.
+                    new_text = full_text + note
+                else:
+                    # §wait (or claimed): keep its text and triage, change the title only.
+                    first, _, rest = t['text'].partition('\n')
+                    new_text = f"Update {image} — " + first[len(f"Update {old_image} — "):]
+                    new_text += ('\n' + rest if rest else '') + note
+                    old_hash_m = re.search(r'CVEHash:\s*(\S+)', t['text'])
+                    if not old_hash_m or old_hash_m.group(1) != fingerprint:
+                        new_text += (f' The CVE set changed too (now {sev_str}, CVEHash {fingerprint}): '
+                                     f're-check the triage.')
+                print(f'Retagging {t["id"]}: {old_image} -> {image}')
+                if update_task(t['id'], new_text):
+                    t['text'] = new_text  # so the auto-close pass sees the new title
+                    updated_findings.append(f"{image}: {sev_str} (was {old_image})")
+                continue
             if len(new_findings) >= MAX_NEW_TASKS:
                 deferred.append(image)
                 continue

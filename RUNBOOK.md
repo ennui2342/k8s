@@ -1768,7 +1768,9 @@ newest as the only restore point.
 The `monitoring/cve-scanner` CronJob (Monday 03:30, `trivy/trivy.yaml`, 1h limit) scans the live cluster
 weekly with Trivy and files a `tm` task per vulnerable image, tagged `+cli.claude-code.k8s
 <cli.cve-scanner`. It dedupes on creation (one task per image, updated in place if the CVE set
-changes, auto-closed if the image is no longer flagged) and skips filing tasks entirely for
+changes, auto-closed if the image is no longer flagged; when only the tag moved, the
+scanner retitles the old task to the new tag instead of filing a new one, keeping its §wait and
+notes: same repository, a shared workload, and the old tag gone from the scan) and skips filing tasks entirely for
 images already tracked in `trivy/patched-images.yaml` (see below).
 
 **Retired 2026-12-11:** the k8s agent is now started by the agent dispatcher
