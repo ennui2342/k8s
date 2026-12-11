@@ -153,6 +153,7 @@ run time where there's no limit.
 | ~06:00–07:00 | apt-daily-upgrade (node timer) | stock Ubuntu, every node | | Jittered. A kernel it installs reboots in the next night's slot |
 | Mon 07:00 | cve-scanner (CronJob) | `trivy/trivy.yaml` | none yet (~20 min) | **Daytime, pending:** first run with the own-scan pass took 19m36s (2026-11-30). Its slot and a hard limit are tm `e319dcf9` |
 | weekdays 10:30, 12:30, 14:30 UTC | Dependabot auto-merge sweep (GitHub Actions) | each app repo's `.github/workflows/dependabot.yml` | | **Daytime by design:** merges deploy; the workflow merges only on weekdays 10:00–15:00 UK (the UTC cron is GitHub's only option). GitHub runs it unreliably: tm `5342d2e2` |
+| Wed 11:00 UTC | weekly patch rebuild of our own images (GitHub Actions) | each app repo's `.github/workflows/build.yml` (`schedule`, no-cache) | | **Daytime by design:** each rebuild deploys (Flux image automation), so it sits in the weekday 10:00–15:00 UK window, the day after Tuesday's Dependabot run. Being added repo by repo (SECURITY.md, tm `23b7de0d`) |
 | 12:00 | allsky-expire (CronJob) | `allsky/expire-cronjob.yaml` | none | **Daytime by design:** the camera uploads all night, so night is when the images volume is busiest |
 | Sun 17:00 | light-cambridge-new-releases (aswarm) | `/Volumes/SSD/pipelines/light-cambridge-new-releases.yaml` | | **Daytime by design:** posts the week's new releases at The Light Cinema to Discord, timed to be read. (Doesn't touch the cluster) |
 | **16:00–19:00** | **peak: battery path protected** | | | |

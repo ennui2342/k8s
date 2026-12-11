@@ -59,6 +59,7 @@ The one-owner rule, per image line in this repo's manifests and per file in the 
 | What changes | Where it lives | Owner | Never touched by |
 |---|---|---|---|
 | Libraries and base image inside our own images | App repo: `Gemfile.lock`, `requirements*.txt`, `uv.lock`, `package-lock.json`, `Dockerfile` `FROM`, Actions | **App repo's Dependabot** (every app repo since 2026-12-01: alerts, security updates, weekly version updates Tue 11:00 UK). Patch/minor merge themselves once the `test` check on the PR passes, in every repo via the same weekday 10:00–15:00 UK sweep with the built-in token, which then starts the build (2026-12-01; opsimath's earlier GitHub-auto-merge-with-a-token setup was replaced the same day). **Only Dependabot auto-merges:** a PR one project opens on another goes to the owning project's agent to review and merge **Majors are announced in #homelab when their PR opens** and never merge themselves. The lock file must be what the image installs, or the alerts describe nothing (tm's didn't, until 2026-12-01) | anything in this repo |
+| OS packages (apt/apk) inside our own images, and the base image's digest under an unchanged `FROM` tag | App repo: each shipping `Dockerfile` stage runs `apt-get upgrade -y` / `apk upgrade --no-cache` with its installs; `build.yml` | **A weekly scheduled no-cache rebuild** in the app repo's `build.yml` (cron `0 11 * * 3`: Wednesdays 11:00 UTC, inside the weekday 10:00–15:00 UK window, the day after Dependabot), `no-cache` on the `schedule` event so the package layer really re-runs. Tests first, the usual `1.YYYYMMDD.RUN` tag, Flux rolls it out: each app redeploys weekly with the same code. Standard set 2026-12-11 (tm `23b7de0d`); being rolled out per repo, see "What isn't covered yet" | Dependabot (it moves only the `FROM` line) |
 | Tag of our own image (`ghcr.io/ennui2342/*`) | Manifests here, with a `# {"$imagepolicy": ...}` marker | **Flux image automation** (`flux-system/*-image-automation.yaml`) | Dependabot (ignored in `.github/dependabot.yml`) |
 | Tag of a plain upstream third-party image | Manifests here | **This repo's Dependabot**, for directories listed in `.github/dependabot.yml`; otherwise a human or the `#~upgrade` specialist, until moved | Flux image automation |
 | Fork tag (`127.0.0.1:30500/*`) and its recipe (`trivy/patched-images/<name>/Dockerfile`) | Manifests + `trivy/` | **Reconcile scanner** tasks, worked by the `#~upgrade` specialist | Dependabot (ignored; it can't reach the LAN registry anyway) |
@@ -200,7 +201,7 @@ filing or posting, for testing changes against a real scan.
 | isfdb-adapter built by hand, so its Dependabot PRs never deploy | `48040ef7` |
 | indi-allsky-web never rebuilt (Pi coupling) | `bd73ad88` |
 | Most third-party image tags still bumped by hand | `da4822f8` |
-| OS packages inside our own images (apt/apk) have no owner: Dependabot moves only the `FROM` line, and a re-run of an app's build reuses the cached package layer while the base digest is unchanged, so a Debian security fix needs a Dockerfile change to land (birdbox's ffmpeg, 2026-12-07) | `23b7de0d` |
+| OS packages inside our own images (apt/apk) have no owner: Dependabot moves only the `FROM` line, and a re-run of an app's build reuses the cached package layer while the base digest is unchanged, so a Debian security fix needs a Dockerfile change to land (birdbox's ffmpeg, 2026-12-07). Fix decided 2026-12-11 (`23b7de0d`): the weekly scheduled no-cache rebuild in "Who updates what", one task per app repo | birdbox `544110a2`, home-energy `4552827a`, tm `5696c689`, mg-reporting `7255ca2f`, opsimath `8b90f956`, allsky-meteors `e894e9c4`; indi-allsky-web `bd73ad88`, isfdb-adapter `48040ef7` (both once they build in CI) |
 | A fork whose remaining CVEs are in the app's own vendored libraries or Go binaries (wallabag 2.6's Symfony 4.4 line, the tailscale Go residuals, botkube's agent binary on a dead upstream) is re-filed every week as "rebuild it", which can't help | `92ecf634` (wallabag's real fix, the 2.7 upgrade: `a9e71dfc`; botkube: `d902aaf8`) |
 | webdav runs a source rebuild of v5.18.1 (upstream builds every tag, v6.0.0 included, on stale Go 1.26.4), and upstream gives 5.x no more security fixes, so the fork can't revert to a v5 tag; v6 is a breaking major (non-root image, stricter config, PROPFIND Depth) | `f7f96d25` |
 | Flux reports an app deployed once applied, even if it then crash-loops (every Kustomization is `wait: false`) | `7c0c5922` |
@@ -212,7 +213,9 @@ filing or posting, for testing changes against a real scan.
   the green ones with the built-in token and then starts the build with `workflow_dispatch`; no
   personal token, `AUTOMERGE_TOKEN` was retired 2026-12-01), Dependabot alerts and security
   updates turned on, a `ci.yml` `test` job on pull requests, and a `build.yml` pushing
-  `1.YYYYMMDD.RUN` tags plus the Discord notify job (global `CLAUDE.md`).
+  `1.YYYYMMDD.RUN` tags plus the Discord notify job (global `CLAUDE.md`). `build.yml` also runs
+  weekly on `schedule` (cron `0 11 * * 3`) with `no-cache` on that event, and every shipping
+  Dockerfile stage runs `apt-get upgrade` / `apk upgrade` ("Who updates what", OS packages).
 - Its manifests use Flux image automation (`flux-system/<app>-image-automation.yaml` + the
   `$imagepolicy` marker). Not doing so is an exception: write down why, here and in `CLAUDE.md`,
   with a task for the route forward.
