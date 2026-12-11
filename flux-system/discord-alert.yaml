@@ -58,12 +58,9 @@ spec:
     # HelmRelease/HelmRepository failures were previously invisible: the only
     # eventSource watched was the single flux-system Kustomization, whose own
     # Ready status doesn't reflect whether the HelmReleases it creates actually
-    # converge (see botkube's HelmRelease, stalled since 2026-05-09 with zero
-    # alert). One entry per namespace is required — eventSources has no
+    # converge (a HelmRelease once sat stalled from 2026-05-09 to 2026-07-23 with
+    # zero alert). One entry per namespace is required — eventSources has no
     # cluster-wide wildcard, only per-namespace name:"*".
-    - kind: HelmRelease
-      name: "*"
-      namespace: botkube
     - kind: HelmRelease
       name: "*"
       namespace: cert-manager
@@ -73,9 +70,6 @@ spec:
     - kind: HelmRelease
       name: "*"
       namespace: tailscale
-    - kind: HelmRepository
-      name: "*"
-      namespace: botkube
     - kind: HelmRepository
       name: "*"
       namespace: cert-manager

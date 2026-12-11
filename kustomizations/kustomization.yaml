@@ -3,7 +3,6 @@ kind: Kustomization
 resources:
   - allsky.yaml
   - birdbox.yaml
-  - botkube.yaml
   - cert-manager.yaml
   - coredns.yaml
   - dashboards.yaml
