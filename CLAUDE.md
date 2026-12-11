@@ -277,7 +277,7 @@ Manifests: `flux-system/tm-image-automation.yaml`
 - **The `discord-webhook` secret** (identical copies in `flux-system`, `monitoring` and `default`,
   from `flux-system/`, `nas-monitor/` and `syncthing/`): the Flux relay, Alertmanager (`valuesFrom`),
   health-monitor, trivy, nas-monitor, pvc-usage-monitor, os-eol-scanner, the syncthing conflict
-  monitor, master's backup script, and every Mac-side agent-orchestrator specialist (they read
+  monitor, master's backup script, and the Mac-side agent dispatcher and its agents (they read
   `monitoring/discord-webhook` at runtime). The URL's source is `DISCORD_HOMELAB_WEBHOOK` in this
   repo's gitignored `.env`. When it changes, update all three copies and bump the relay's
   `discord-webhook/changed` annotation (it reads the URL as an env var).
@@ -325,7 +325,7 @@ and separately, once fixed, a correctly-firing `KubeJobFailed` alert had already
 unactioned for 24+ hours because nothing turned "alert fires" into "someone/something is on the
 hook to look at it." Every alerting mechanism in this cluster should end in a `tm` task (usually
 via the `<cli.cluster-health` or `<cli.cve-scanner`/`<cli.reconcile-scanner` source tags, which
-route through the agent-orchestrator pipeline — see CVE Patch Management below), with Discord as a
+are worked by the k8s agent through the agent dispatcher — see CVE Patch Management below), with Discord as a
 secondary, immediate-visibility notification alongside it, not a replacement for it. This applies
 symmetrically to closing: a task that auto-closes should also post to Discord, not just go quiet.
 **Corollary: keep Alertmanager's `repeat_interval` long (default: 24h), not short.** Once a
@@ -405,15 +405,16 @@ local-path-provisioner, klipper-lb/helm) are the exception: no standalone bump e
 of one task each they're folded into the single `#~k3s-upgrade` task (existing human one reused,
 §wait preserved; only its `CVE scan`/`BundledCVEHash` lines are rewritten, and only when that
 CVE set changes) — they used to be re-filed every Monday and closed as duplicates, burning
-nightly orchestrator slots (2026-09-21/28). A Mac-side aswarm pipeline
-(`/Volumes/SSD/pipelines/agent-orchestrator.yaml`, renamed 2026-08-19 from `nightly-agents`, then
-`k8s-orchestrator` — general-purpose task routing, not k8s-specific, though its only live wiring
-today is this repo — runs every 30min, though CVE/health work only dispatches on the 22:00–01:00 ticks of the agent
-maintenance window, see `SCHEDULE.md`) works the
-queue: an orchestrator selects the highest-priority eligible task and routes it by tag to an
-upgrade, health, or deploy specialist subagent. The upgrade specialist's prompt lives at
-`~/projects/agents/k8s/upgrade-prompt.md` (its own separate git repo, private `ennui2342/agents` — not part
-of this one).
+nightly upgrade slots (2026-09-21/28). The k8s agent works the queue: since 2026-12-11 it is
+started by the **agent dispatcher** (`~/projects/agents/dispatcher/live.py`, aswarm pipeline
+`agent-dispatcher`, every 30 min; it replaced the tag-routed `agent-orchestrator`), like every
+project agent: anything assigned to `cli.claude-code.k8s` is the agent's to do. It reads the task
+and follows the matching procedure: deploy, upgrade or health (`~/projects/agents/k8s/*-prompt.md`,
+the former specialist prompts, in the private `ennui2342/agents` repo, not this one). The
+dispatcher runs **one k8s agent at a time**, in a detached worker (`runs/k8s.lock`), starting
+upgrade/health work only 22:00–01:10 and deploy work only 06:00–19:00 (the `#~upgrade`/`#~health`/
+`#~deploy` tags are kept as that timing hint; `SCHEDULE.md`), up to 15 runs a day. The full record
+of each run goes onto its task; Discord gets one line per task.
 
 Trivy's scan is container-image-only — it never sees the host OS itself, which is why the
 whole fleet sat on an EOL, unpatched Ubuntu 20.04 for over a year with nothing catching it

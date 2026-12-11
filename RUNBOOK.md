@@ -1771,6 +1771,12 @@ weekly with Trivy and files a `tm` task per vulnerable image, tagged `+cli.claud
 changes, auto-closed if the image is no longer flagged) and skips filing tasks entirely for
 images already tracked in `trivy/patched-images.yaml` (see below).
 
+**Retired 2026-12-11:** the k8s agent is now started by the agent dispatcher
+(`~/projects/agents/dispatcher/`, aswarm pipeline `agent-dispatcher`; see CLAUDE.md's CVE Patch
+Management and `SCHEDULE.md`). The orchestrator pipeline file is kept at
+`/Volumes/SSD/pipelines/bak/agent-orchestrator.yaml.retired-20261211` for rollback (restore it with
+`cp`, not `mv`: aswarm's watcher ignores moves). History as it was:
+
 A separate aswarm pipeline, `agent-orchestrator` (`/Volumes/SSD/pipelines/agent-orchestrator.yaml`,
 renamed 2026-08-19 from `nightly-agents`, then again same day from `k8s-orchestrator` once it was
 clear the pipeline itself is general-purpose task routing, not k8s-specific — its only live wiring

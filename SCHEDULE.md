@@ -43,10 +43,11 @@ exempt. Nothing else is scattered through the night.
 | 05:00–05:10 | Buffer | Never schedule time |
 | **05:10–05:55** node maintenance | Health-gated node reboots | Nothing else starts |
 | **16:00–19:00** peak | The battery's peak export | No planned disruption to the battery path |
-| 06:00–22:00 daytime | Human work, `#~deploy` tasks, auto-merges | Background jobs only with a written reason |
+| 06:00–22:00 daytime | Human work, deploys and project-agent merges (start 06:00–19:00), auto-merges | Background jobs only with a written reason |
 
-- **Agent maintenance, 22:00–02:00.** The agent-orchestrator dispatches upgrade and health
-  specialists on every 30-minute tick from 22:00 to 01:00, one task per tick. They may roll out,
+- **Agent maintenance, 22:00–02:00.** The agent dispatcher starts the k8s agent on upgrade and
+  health work from 22:00 to 01:10, one k8s task at a time (since 2026-12-11; before that the
+  agent-orchestrator did, one task per tick). They may roll out,
   restart and rebuild anything, battery-path work included, since the battery is idle.
   - The window is theirs alone: deploys may only start 06:00–19:00, so a 3-hour deploy can't
     spill into it (two did on 2026-11-30, and no upgrade ran that night).
@@ -130,7 +131,7 @@ run time where there's no limit.
 
 | When (UK) | Job | Defined in | Limit | Notes |
 |---|---|---|---|---|
-| every 30 min | agent-orchestrator (aswarm) | `/Volumes/SSD/pipelines/agent-orchestrator.yaml` | 4h per tick; specialists 3h, and 01:55 at night | One tick at a time (late ticks queue). `#~deploy` tasks may start 06:00–19:00 only; upgrade/health may start 22:00–01:10 only (a range, since ticks start late). Changed 2026-12-01 after two evening deploys used up the whole agent window |
+| every 30 min | agent-dispatcher (aswarm) | `/Volumes/SSD/pipelines/agent-dispatcher.yaml` (`~/projects/agents/dispatcher/live.py`) | project agents 1h each, in the tick; the k8s agent 3h, and 01:55 at night, in a detached worker | Ticks queue if one runs late. Project agents start 06:00–19:00 (3 at once, 10 a day). The k8s agent: one at a time; deploy work starts 06:00–19:00, upgrade/health 22:00–01:10 (15 a day). Replaced agent-orchestrator 2026-12-11. |
 | Mon 21:50 | patched-refresh (aswarm) | `/Volumes/SSD/pipelines/patched-refresh.yaml` (script `trivy/patched-images/refresh.py`) | last commit 00:45, rollout wait 40 min, pipeline 3h55 (01:45) | Rebuilds the patched images on the Mac and deploys the ones that scan cleaner. **Starts 10 minutes before the window by design:** it claims the week's fork tasks (`§started`) before the orchestrator's 22:00 tick and only builds on the Mac until then; it never commits before 22:00 |
 | **22:00–02:00** | **agent maintenance window** | | | |
 | 22:00 (1st, 15th) | fleet-audit (aswarm) | `/Volumes/SSD/pipelines/fleet-audit.yaml` | 2.5h (prompt), 3h (pipeline) | Hygiene audit; fixes or tickets, including this file's drift |
@@ -169,3 +170,5 @@ run time where there's no limit.
   - This register moved out of CLAUDE.md into this file.
 - **2026-12-09**: the weekly patched-image refresh (Mon 21:50) added, taking routine fork rebuilds
   off the orchestrator's upgrade ticks (tm `cf6afaff`).
+- **2026-12-11**: the agent dispatcher took over the k8s agent from the agent-orchestrator
+  (retired): same windows, one k8s task at a time, plus untagged k8s tasks it never ran.
