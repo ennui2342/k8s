@@ -94,6 +94,8 @@ our own image tags, belongs to Flux, and this repo's Dependabot ignores `ghcr.io
    CVE, the next scan flags it and a fork is made *at that newer version*, handing the line to
    the reconcile scanner.
 
+**Residuals no rebuild can fix** (the app's own vendored libraries, an upstream Go binary: wallabag 2.6's Symfony 4.4 line, grafana 11.6's Go modules, botkube's agent on a dead upstream) are recorded per fork as `accepted_residual` in `patched-images.yaml`: the CVE IDs, and `tracked_by`, the open task whose fix clears them (the major upgrade or migration). The cve-scanner doesn't file those IDs, so the fork gets no weekly "rebuild it" task, and an open `Update <fork>` task with only accepted IDs left is closed. Anything else in the fork (a new CVE, any OS package) still files, with a note saying how many were left out. When `tracked_by` closes, the acceptance lapses and everything files again, with a note to re-check the list. So: when you find a fork's leftovers are upstream-only, confirm it, make sure a task tracks the real fix, and add the IDs (never OS packages, never wildcards). Until 2026-12-11 these re-filed every Monday (tm `92ecf634`); a `§wait` didn't stop it, since each weekly rebuild's new tag is a new task.
+
 Routine rebuilds are automatic since 2026-12-09 (tm `cf6afaff`); the specialist handles what a rebuild can't fix. `auto_refresh: false` in `patched-images.yaml` opts a fork out (kustomize-controller and source-controller: a broken one couldn't apply, or fetch, its own revert).
 
 ## Deploy routes
@@ -180,7 +182,7 @@ keep them in step:
 
 | Task | When | Notes |
 |---|---|---|
-| `Update <image> — N CRITICAL + M HIGH fixable CVEs` | An image has fixable CVEs (OS or library) | One per image, deduped; rewritten when the CVE set changes; closed when clean. Own images: library CVEs appear only after 14 days (Dependabot's grace), and the note says the fix belongs in the app repo. Forks: the note says rebuild the fork |
+| `Update <image> — N CRITICAL + M HIGH fixable CVEs` | An image has fixable CVEs (OS or library) | One per image, deduped; rewritten when the CVE set changes; closed when clean. Own images: library CVEs appear only after 14 days (Dependabot's grace), and the note says the fix belongs in the app repo. Forks: the note says rebuild the fork; `accepted_residual` IDs are left out |
 | `Replace EOL base of <image>` | The image's OS is end-of-life | EOL distros publish no advisories, so a clean CVE count means nothing |
 | `Upgrade k3s ...` (`#~k3s-upgrade`) | `rancher/*` images have CVEs | One task for all bundled images; human-scheduled |
 | `CVE scanner could not scan N image(s)` (`#~health`) | Any image no pass could read | Tasks for unscanned images are kept open, never closed on missing data |
@@ -202,7 +204,6 @@ filing or posting, for testing changes against a real scan.
 | indi-allsky-web never rebuilt (Pi coupling) | `bd73ad88` |
 | Most third-party image tags still bumped by hand | `da4822f8` |
 | OS packages inside our own images (apt/apk) have no owner: Dependabot moves only the `FROM` line, and a re-run of an app's build reuses the cached package layer while the base digest is unchanged, so a Debian security fix needs a Dockerfile change to land (birdbox's ffmpeg, 2026-12-07). Fix decided 2026-12-11 (`23b7de0d`): the weekly scheduled no-cache rebuild in "Who updates what", one task per app repo | birdbox `544110a2`, home-energy `4552827a`, tm `5696c689`, mg-reporting `7255ca2f`, opsimath `8b90f956`, allsky-meteors `e894e9c4`; indi-allsky-web `bd73ad88`, isfdb-adapter `48040ef7` (both once they build in CI) |
-| A fork whose remaining CVEs are in the app's own vendored libraries or Go binaries (wallabag 2.6's Symfony 4.4 line, the tailscale Go residuals, botkube's agent binary on a dead upstream) is re-filed every week as "rebuild it", which can't help | `92ecf634` (wallabag's real fix, the 2.7 upgrade: `a9e71dfc`; botkube: `d902aaf8`) |
 | webdav runs a source rebuild of v5.18.1 (upstream builds every tag, v6.0.0 included, on stale Go 1.26.4), and upstream gives 5.x no more security fixes, so the fork can't revert to a v5 tag; v6 is a breaking major (non-root image, stricter config, PROPFIND Depth) | `f7f96d25` |
 | Flux reports an app deployed once applied, even if it then crash-loops (every Kustomization is `wait: false`) | `7c0c5922` |
 

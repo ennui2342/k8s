@@ -37,6 +37,17 @@
 #   comment). A rebuild only picks up distro fixes: pinned dependencies and
 #   upstream rebases stay agent work. See SECURITY.md "A fork's lifecycle".
 #
+# accepted_residual (optional): CVE IDs in a fork that no rebuild of it can
+#   fix (the app's own vendored deps, an upstream Go binary), confirmed by an
+#   agent, with `tracked_by` = the open tm task whose fix clears them (a
+#   major upgrade, a migration). The cve-scanner doesn't file these IDs, so a
+#   fork with only accepted residuals gets no weekly "Update <fork>" task; any
+#   other CVE (a new one, an OS package) still files. It lapses by itself once
+#   tracked_by is closed: everything files again. List IDs only, never a
+#   package or a wildcard, and never OS packages (a rebuild fixes those). Keep
+#   it across rebuilds (refresh.py leaves it alone); drop it when you rebase.
+#   Added 2026-12-11, tm 92ecf634; see SECURITY.md "A fork's lifecycle".
+#
 # critical/high are the CRITICAL+HIGH counts resolved at patch time — the
 # reconciliation scan compares the *current* upstream scan against these as
 # the bar upstream needs to clear (equal or better) before we revert.
@@ -176,7 +187,64 @@
   patched_date: "2026-12-06"
   critical: 7
   high: 0
-
+  accepted_residual:
+    tracked_by: d902aaf8
+    accepted: "2026-12-11"
+    reason: "Go modules in the upstream botkube-agent binary (stdlib, x/crypto, x/net, grpc, ...): upstream is dead, a fork rebuild can't reach them. Scanned trivy 0.77.0 --ignore-unfixed, arm64; OS packages are not accepted."
+    ids:
+      - CVE-2024-34156
+      - CVE-2024-45337
+      - CVE-2024-45338
+      - CVE-2025-22868
+      - CVE-2025-22869
+      - CVE-2025-30204
+      - CVE-2025-47913
+      - CVE-2025-61726
+      - CVE-2025-61729
+      - CVE-2025-68121
+      - CVE-2026-111943
+      - CVE-2026-25679
+      - CVE-2026-25681
+      - CVE-2026-27136
+      - CVE-2026-27145
+      - CVE-2026-32280
+      - CVE-2026-32281
+      - CVE-2026-32283
+      - CVE-2026-33186
+      - CVE-2026-33811
+      - CVE-2026-33814
+      - CVE-2026-33818
+      - CVE-2026-39820
+      - CVE-2026-39821
+      - CVE-2026-39822
+      - CVE-2026-39828
+      - CVE-2026-39829
+      - CVE-2026-39830
+      - CVE-2026-39831
+      - CVE-2026-39832
+      - CVE-2026-39835
+      - CVE-2026-39836
+      - CVE-2026-42499
+      - CVE-2026-42504
+      - CVE-2026-42508
+      - CVE-2026-46597
+      - CVE-2026-46600
+      - CVE-2026-56851
+      - CVE-2026-56852
+      - CVE-2026-56853
+      - CVE-2026-56854
+      - CVE-2026-56858
+      - CVE-2026-56859
+      - CVE-2026-56860
+      - CVE-2026-56862
+      - CVE-2026-63209
+      - CVE-2026-78661
+      - CVE-2026-78667
+      - CVE-2026-78669
+      - CVE-2026-84304
+      - CVE-2026-84445
+      - CVE-2026-97031
+      - GHSA-hrxh-6v49-42gf
 - workload: monitoring/StatefulSet/influxdb
   strategy: deferred-migration
   patched_image: "influxdb:1.8.0"
@@ -209,6 +277,45 @@
 
 # Also deployed by mg-reporting/StatefulSet/mg-reporting-db and birdbox/StatefulSet/birdbox-db (same image string,
 # so they are covered by this one entry). Bump all three manifests together on a rebase.
+  accepted_residual:
+    tracked_by: 62dc36a1
+    accepted: "2026-12-11"
+    reason: "Go modules compiled into grafana/grafana-cli/grafana-server (kin-openapi, thrift, go-jose, tempo, x/*, grpc, stdlib): fixed only in grafana 12+. Scanned trivy 0.77.0 --ignore-unfixed, arm64; OS packages are not accepted."
+    ids:
+      - CVE-2026-100349
+      - CVE-2026-100352
+      - CVE-2026-100354
+      - CVE-2026-111943
+      - CVE-2026-116587
+      - CVE-2026-21728
+      - CVE-2026-28377
+      - CVE-2026-33818
+      - CVE-2026-39821
+      - CVE-2026-39822
+      - CVE-2026-42151
+      - CVE-2026-43871
+      - CVE-2026-46600
+      - CVE-2026-48586
+      - CVE-2026-56851
+      - CVE-2026-56852
+      - CVE-2026-56853
+      - CVE-2026-56854
+      - CVE-2026-56858
+      - CVE-2026-56859
+      - CVE-2026-56860
+      - CVE-2026-56862
+      - CVE-2026-63209
+      - CVE-2026-76905
+      - CVE-2026-77354
+      - CVE-2026-78661
+      - CVE-2026-78667
+      - CVE-2026-78669
+      - CVE-2026-84304
+      - CVE-2026-84445
+      - CVE-2026-9029
+      - CVE-2026-97031
+      - GHSA-hrxh-6v49-42gf
+      - GHSA-r277-6w6q-xmqw
 - workload: opsimath/StatefulSet/opsimath-db
   strategy: frozen-rebuild
   patched_image: 127.0.0.1:30500/postgres:18.7-trixie-patched-20261208
@@ -308,7 +415,41 @@
   patched_date: "2026-12-01"
   critical: 7
   high: 31
-
+  accepted_residual:
+    tracked_by: a9e71dfc
+    accepted: "2026-12-11"
+    reason: "wallabag 2.6's vendored composer deps (Symfony 4.4 line, twig 3.11, guzzle 5, otphp 10): no 2.6.x-compatible fix, only wallabag 2.7 (Symfony 6.4). Scanned trivy 0.77.0 --ignore-unfixed, arm64; OS packages are not accepted."
+    ids:
+      - CVE-2022-29248
+      - CVE-2022-31042
+      - CVE-2022-31043
+      - CVE-2022-31090
+      - CVE-2022-31091
+      - CVE-2025-64500
+      - CVE-2026-109413
+      - CVE-2026-118513
+      - CVE-2026-118515
+      - CVE-2026-133761
+      - CVE-2026-24425
+      - CVE-2026-45063
+      - CVE-2026-45067
+      - CVE-2026-45068
+      - CVE-2026-45071
+      - CVE-2026-45077
+      - CVE-2026-45133
+      - CVE-2026-45304
+      - CVE-2026-45305
+      - CVE-2026-46633
+      - CVE-2026-46634
+      - CVE-2026-46636
+      - CVE-2026-46638
+      - CVE-2026-48489
+      - CVE-2026-48805
+      - CVE-2026-48806
+      - CVE-2026-48807
+      - CVE-2026-48808
+      - CVE-2026-69246
+      - GHSA-g7m4-839x-ch6v
 - workload: default/Deployment/webdav
   strategy: frozen-rebuild
   patched_image: 127.0.0.1:30500/webdav:v5.18.1-patched-20261209

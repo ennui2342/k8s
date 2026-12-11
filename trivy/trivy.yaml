@@ -365,6 +365,30 @@ data:
     def is_own_app(image):
         return image.startswith(OWN_PREFIXES) and not is_fork(image)
 
+    # Read tm before collecting findings: accepted residuals depend on it.
+    existing_tasks = get_tasks()
+    open_task_ids = [t.get('id', '') for t in existing_tasks]
+
+    # accepted_residual on a fork entry lists CVE IDs an agent has confirmed no
+    # rebuild can fix (the app's vendored deps, an upstream Go binary), with
+    # the open task whose fix clears them (tracked_by). Those IDs aren't filed:
+    # a weekly "rebuild it" task for them just burned an upgrade slot (tm
+    # 92ecf634). Any other CVE in the fork still files. Once tracked_by is
+    # closed (or missing) the acceptance lapses and everything files again,
+    # so it can't outlive the reason for it.
+    def accepted_for(ref):
+        entry = next((e for p, e in patched_by_image.items() if ref.startswith(p)), None)
+        acc = (entry or {}).get('accepted_residual') or {}
+        tracked = str(acc.get('tracked_by') or '')
+        ids = set(acc.get('ids') or [])
+        if not ids:
+            return set(), None, None
+        if not tracked or not any(i.startswith(tracked) for i in open_task_ids):
+            return set(), None, tracked or '?'
+        return ids, tracked, None
+
+    accepted_info = {}  # image key -> {'tracked_by', 'count', 'lapsed'}
+
     grace_cutoff = datetime.now(timezone.utc) - timedelta(days=LIB_GRACE_DAYS)
 
     def past_grace(v):
@@ -387,10 +411,17 @@ data:
     def add_results(ref, results, workloads):
         os_target = next((r.get('Target') for r in results if r.get('Class') == 'os-pkgs'), None)
         image = os_target or ref
+        accepted, tracked_by, lapsed = accepted_for(ref) if is_fork(ref) else (set(), None, None)
+        if tracked_by or lapsed:
+            accepted_info.setdefault(image, {'tracked_by': tracked_by, 'lapsed': lapsed, 'ids': set()})
         for result in results:
             vulns = result.get('Vulnerabilities') or []
             if result.get('Class') != 'os-pkgs' and is_own_app(ref):
                 vulns = [v for v in vulns if past_grace(v)]
+            if accepted:
+                accepted_info[image]['ids'] |= {v.get('VulnerabilityID') for v in vulns
+                                               if v.get('VulnerabilityID') in accepted}
+                vulns = [v for v in vulns if v.get('VulnerabilityID') not in accepted]
             if not vulns:
                 continue
             if image not in images:
@@ -471,8 +502,12 @@ data:
     else:
         print(f'Vulnerabilities found in {len(images)} image(s), processing...')
 
-    existing_tasks = get_tasks()
-    cve_scanner_tasks = [t for t in existing_tasks if '<cli.cve-scanner' in t.get('text', '')]
+    for image, acc in sorted(accepted_info.items()):
+        if acc['lapsed']:
+            print(f'{image}: accepted_residual lapsed (tracked_by {acc["lapsed"]} not open), filing everything')
+        else:
+            print(f'{image}: {len(acc["ids"])} accepted residual CVE(s) not filed (tracked by {acc["tracked_by"]})')
+    cve_scanner_tasks =[t for t in existing_tasks if '<cli.cve-scanner' in t.get('text', '')]
     print(f'Existing open/wait cve-scanner tasks: {len(cve_scanner_tasks)}')
 
     # --- File/update/skip one task per affected image (dedupe on creation) ---
@@ -529,7 +564,16 @@ data:
         notes += '\n* Workloads: ' + ', '.join(sorted(info['workloads']))
         if is_fork(info['ref']):
             notes += ('\n* Local fork (trivy/patched-images.yaml): rebuild it from its Dockerfile in '
-                      'trivy/patched-images/ to pick up the fixes, bump the tag, and update the entry.')
+                      'trivy/patched-images/ to pick up the fixes, bump the tag, and update the entry. '
+                      'If what is left can only be fixed upstream, list those IDs under the entry\'s '
+                      'accepted_residual with the task that tracks the real fix (SECURITY.md).')
+            acc = accepted_info.get(image)
+            if acc and acc['lapsed']:
+                notes += (f'\n* accepted_residual lapsed: its tracked_by task {acc["lapsed"]} is closed or '
+                          f'missing, so its CVEs are listed again. Re-check them, then update or drop the list.')
+            elif acc and acc['ids']:
+                notes += (f'\n* Not listed: {len(acc["ids"])} accepted residual CVEs '
+                          f'(accepted_residual, tracked by {acc["tracked_by"]}).')
         elif is_own_app(info['ref']):
             notes += (f'\n* Our own image: the fix belongs in the app repo. Library CVEs are listed only '
                       f'after {LIB_GRACE_DAYS} days, so Dependabot has had its chance: merge its PR, or add '
@@ -590,8 +634,14 @@ data:
             note = f"\n* Closed: k3s-bundled image, tracked in the {K3S_TASK_TAG} task"
             update_task(t['id'], set_status(t['text'] + note, 'closed'))
             continue
-        print(f'Auto-closing {t["id"]}: {image} no longer flagged')
-        note = f"\n* Resolved: no longer flagged as of this scan"
+        acc = accepted_info.get(image)
+        if acc and acc['ids'] and not acc['lapsed']:
+            print(f'Auto-closing {t["id"]}: {image} has only accepted residual CVEs left')
+            note = (f"\n* Closed: only accepted residual CVEs remain (patched-images.yaml "
+                    f"accepted_residual, tracked by {acc['tracked_by']})")
+        else:
+            print(f'Auto-closing {t["id"]}: {image} no longer flagged')
+            note = f"\n* Resolved: no longer flagged as of this scan"
         if update_task(t['id'], set_status(t['text'] + note, 'closed')):
             closed_findings.append(image)
 
