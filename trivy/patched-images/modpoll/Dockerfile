@@ -1,4 +1,4 @@
-# modpoll 1.6.0 fork. Upstream topmaker/modpoll:1.6.0 is a Debian 12 python:3.12
+# modpoll 1.6.2 fork. Upstream topmaker/modpoll:1.6.2 is a Debian 12 python:3.12
 # image with modpoll installed editable (/app, modpoll.pth) by Poetry, which is
 # left in the image along with its whole toolchain.
 #
@@ -10,7 +10,9 @@
 # History: 2026-05-19 first fork (openssl/libpam). 2026-12-01 (tm 90ede2bd) rebuilt
 # with step 2 added: gnutls/krb5/pam/pcre2/apt etc. in the OS layer plus the
 # poetry/virtualenv/dulwich/cryptography/msgpack/urllib3/certifi Python findings.
-FROM topmaker/modpoll:1.6.0
+# 2026-12-12 (tm 2f7fa180) rebased onto upstream 1.6.2: same recipe (1.6.2 ships the
+# same Poetry toolchain and the same runtime dep versions).
+FROM topmaker/modpoll:1.6.2
 RUN apt-get update \
     && apt-get -y --only-upgrade dist-upgrade \
     && rm -rf /var/lib/apt/lists/*
