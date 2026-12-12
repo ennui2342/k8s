@@ -161,6 +161,13 @@ spec:
           searchNamespace: ALL
           label: grafana_dashboard
           labelValue: "1"
+        # k8s-sidecar 2.x starts a health server on HEALTH_PORT (default
+        # 8080) in every sidecar; the dashboards and datasources sidecars
+        # share the pod's network namespace, so the second one failed with
+        # "Address in use" (tm c52c77b2). Give datasources its own port.
+        datasources:
+          env:
+            HEALTH_PORT: "8081"
 
       # Community dashboards downloaded from grafana.com at deploy time
       dashboardProviders:
