@@ -1,0 +1,262 @@
+# Pod-log shipping -> Loki (tm e1428177): Grafana Alloy DaemonSet, replacing
+# the EOL promtail HelmRelease (promtail's last image, 3.6.11, carries 41 HIGH
+# Go CVEs in its binary that no rebuild of ours could clear). Alloy is
+# promtail's maintained replacement, already used by monitoring/syslog-receiver;
+# a plain pinned upstream tag, no local fork.
+#
+# Label parity with promtail: the relabel rules below are a 1:1 port of the
+# promtail chart 6.17.1 `kubernetes-pods` scrape config, so streams keep the
+# same labels (app, instance, component, node_name, namespace, job =
+# <namespace>/<app>, pod, container, filename, stream) and every existing
+# query, dashboard and Loki ruler rule still matches.
+#
+# Each pod only tails its own node's pods (field selector on spec.nodeName),
+# like promtail did. Positions live on a hostPath so a restart resumes where it
+# stopped; tail_from_end only applies to a file with no saved position, so the
+# promtail -> Alloy handoff didn't re-ingest the existing logs.
+#
+# Runs on every node including master, to collect control-plane pod logs (the
+# one deliberate toleration here, same as promtail had).
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: pod-logs
+  namespace: monitoring
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRole
+metadata:
+  name: pod-logs
+rules:
+  - apiGroups: [""]
+    resources: ["pods"]
+    verbs: ["get", "list", "watch"]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRoleBinding
+metadata:
+  name: pod-logs
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: ClusterRole
+  name: pod-logs
+subjects:
+  - kind: ServiceAccount
+    name: pod-logs
+    namespace: monitoring
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: pod-logs
+  namespace: monitoring
+data:
+  config.alloy: |
+    discovery.kubernetes "pods" {
+      role = "pod"
+      selectors {
+        role  = "pod"
+        field = "spec.nodeName=" + sys.env("NODE_NAME")
+      }
+    }
+
+    // Port of promtail chart 6.17.1's kubernetes-pods relabel_configs.
+    discovery.relabel "pods" {
+      targets = discovery.kubernetes.pods.targets
+
+      rule {
+        source_labels = ["__meta_kubernetes_pod_controller_name"]
+        regex         = "([0-9a-z-.]+?)(-[0-9a-f]{8,10})?"
+        target_label  = "__tmp_controller_name"
+      }
+      rule {
+        source_labels = [
+          "__meta_kubernetes_pod_label_app_kubernetes_io_name",
+          "__meta_kubernetes_pod_label_app",
+          "__tmp_controller_name",
+          "__meta_kubernetes_pod_name",
+        ]
+        regex        = "^;*([^;]+)(;.*)?$"
+        target_label = "app"
+      }
+      rule {
+        source_labels = [
+          "__meta_kubernetes_pod_label_app_kubernetes_io_instance",
+          "__meta_kubernetes_pod_label_instance",
+        ]
+        regex        = "^;*([^;]+)(;.*)?$"
+        target_label = "instance"
+      }
+      rule {
+        source_labels = [
+          "__meta_kubernetes_pod_label_app_kubernetes_io_component",
+          "__meta_kubernetes_pod_label_component",
+        ]
+        regex        = "^;*([^;]+)(;.*)?$"
+        target_label = "component"
+      }
+      rule {
+        source_labels = ["__meta_kubernetes_pod_node_name"]
+        target_label  = "node_name"
+      }
+      rule {
+        source_labels = ["__meta_kubernetes_namespace"]
+        target_label  = "namespace"
+      }
+      rule {
+        source_labels = ["namespace", "app"]
+        separator     = "/"
+        target_label  = "job"
+      }
+      rule {
+        source_labels = ["__meta_kubernetes_pod_name"]
+        target_label  = "pod"
+      }
+      rule {
+        source_labels = ["__meta_kubernetes_pod_container_name"]
+        target_label  = "container"
+      }
+      rule {
+        source_labels = ["__meta_kubernetes_pod_uid", "__meta_kubernetes_pod_container_name"]
+        separator     = "/"
+        replacement   = "/var/log/pods/*$1/*.log"
+        target_label  = "__path__"
+      }
+      rule {
+        source_labels = [
+          "__meta_kubernetes_pod_annotationpresent_kubernetes_io_config_hash",
+          "__meta_kubernetes_pod_annotation_kubernetes_io_config_hash",
+          "__meta_kubernetes_pod_container_name",
+        ]
+        separator    = "/"
+        regex        = "true/(.*)"
+        replacement  = "/var/log/pods/*$1/*.log"
+        target_label = "__path__"
+      }
+    }
+
+    local.file_match "pods" {
+      path_targets = discovery.relabel.pods.output
+    }
+
+    loki.source.file "pods" {
+      targets       = local.file_match.pods.targets
+      tail_from_end = true
+      forward_to    = [loki.process.pods.receiver]
+    }
+
+    loki.process "pods" {
+      stage.cri {}
+      forward_to = [loki.write.default.receiver]
+    }
+
+    loki.write "default" {
+      endpoint {
+        url = "http://loki.monitoring.svc.cluster.local:3100/loki/api/v1/push"
+      }
+    }
+---
+apiVersion: apps/v1
+kind: DaemonSet
+metadata:
+  name: pod-logs
+  namespace: monitoring
+  labels:
+    app: pod-logs
+spec:
+  selector:
+    matchLabels:
+      app: pod-logs
+  updateStrategy:
+    type: RollingUpdate
+  template:
+    metadata:
+      labels:
+        app: pod-logs
+      annotations:
+        # Bump when the ConfigMap above changes (Flux won't restart the pods).
+        checksum/config: "2026-12-12-1"
+    spec:
+      serviceAccountName: pod-logs
+      securityContext:
+        runAsUser: 0
+        runAsGroup: 0
+      # Must run on all nodes including master to collect control-plane logs.
+      tolerations:
+        - key: node-role.kubernetes.io/control-plane
+          operator: Exists
+          effect: NoSchedule
+      affinity:
+        nodeAffinity:
+          preferredDuringSchedulingIgnoredDuringExecution:
+            - weight: 100
+              preference:
+                matchExpressions:
+                  - key: node-role.kubernetes.io/control-plane
+                    operator: DoesNotExist
+      containers:
+        - name: alloy
+          image: docker.io/grafana/alloy:v1.22.0
+          imagePullPolicy: IfNotPresent
+          args:
+            - run
+            - /etc/alloy/config.alloy
+            - --server.http.listen-addr=0.0.0.0:12345
+            - --storage.path=/var/lib/alloy/data
+            - --disable-reporting
+          env:
+            - name: NODE_NAME
+              valueFrom:
+                fieldRef:
+                  fieldPath: spec.nodeName
+          ports:
+            - name: http
+              containerPort: 12345
+              protocol: TCP
+          readinessProbe:
+            httpGet:
+              path: /-/ready
+              port: http
+            periodSeconds: 10
+          livenessProbe:
+            httpGet:
+              path: /-/healthy
+              port: http
+            initialDelaySeconds: 30
+            periodSeconds: 30
+          resources:
+            requests:
+              cpu: 20m
+              memory: 96Mi
+            limits:
+              memory: 384Mi
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: ["ALL"]
+          volumeMounts:
+            - name: config
+              mountPath: /etc/alloy
+              readOnly: true
+            - name: data
+              mountPath: /var/lib/alloy/data
+            - name: pods
+              mountPath: /var/log/pods
+              readOnly: true
+            - name: tmp
+              mountPath: /tmp
+      volumes:
+        - name: config
+          configMap:
+            name: pod-logs
+        # Positions (and Alloy's other state) survive a pod restart.
+        - name: data
+          hostPath:
+            path: /var/lib/alloy-pod-logs
+            type: DirectoryOrCreate
+        - name: pods
+          hostPath:
+            path: /var/log/pods
+        - name: tmp
+          emptyDir: {}

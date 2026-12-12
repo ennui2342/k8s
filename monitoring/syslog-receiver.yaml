@@ -8,8 +8,8 @@
 # not forward and the Tailscale Connector does not advertise (it only routes
 # the pod/service CIDRs). No Ingress, no public entry point.
 #
-# Alloy rather than promtail's syslog target: promtail is EOL (see
-# monitoring/promtail.yaml), Alloy is its maintained replacement and ships
+# Alloy rather than promtail's syslog target: promtail is EOL (retired here
+# 2026-12-12 for monitoring/pod-logs.yaml), Alloy is its replacement and ships
 # upstream CVE fixes, so this is a plain pinned upstream tag, no local fork.
 #
 # Labels (low-cardinality by design): job="syslog", host (syslog HOSTNAME),

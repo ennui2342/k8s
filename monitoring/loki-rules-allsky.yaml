@@ -294,7 +294,7 @@ data:
                 The camera Pi's hotspot restarted more than 3 times in the last hour. The
                 Wi-Fi chip may be struggling to run the client link and the hotspot
                 together; check {host="indi-allsky", app=~"allsky-ap|hostapd|kernel"}.
-          # ---- allsky-meteors CronJob (cluster pod logs via promtail) ------
+          # ---- allsky-meteors CronJob (cluster pod logs via pod-logs) -------
           - alert: AllskyMeteorsCelestrakStale
             # tm 4bc0231f. The scorer (image >= 1.20261130.7) logs an ERROR with
             # "CELESTRAK_STALE:" on every 10-min run once there's been no good

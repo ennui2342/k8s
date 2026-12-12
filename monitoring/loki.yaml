@@ -1,15 +1,6 @@
-apiVersion: source.toolkit.fluxcd.io/v1
-kind: HelmRepository
-metadata:
-  name: grafana
-  namespace: monitoring
-spec:
-  interval: 24h
-  url: https://grafana.github.io/helm-charts
----
 # The OSS Loki chart moved here on 2026-03-16 (forked from grafana/loki 6.55.0, grafana/loki
 # issue 20705). grafana/loki 7.x is now the Grafana Enterprise Logs chart, so it is not the
-# upgrade path. The `grafana` repo above stays for promtail.
+# upgrade path. (The old `grafana` HelmRepository went with promtail, tm e1428177.)
 apiVersion: source.toolkit.fluxcd.io/v1
 kind: HelmRepository
 metadata:

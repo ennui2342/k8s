@@ -417,7 +417,7 @@ on every release, so it's as mutable as `latest`, and the old regex passed it.
 compliant, and stricter than a bare tag. Strip any `@sha256:…` suffix *before* splitting on the last `:`. Otherwise
 the digest's hex is read as the tag and a naive scan flags these as false positives. Re-checked 2026-11-15: still
 only `mdns-repeater`/`ring-mqtt` `latest-patched` and `registry:2`, all ticketed as above. The tag values in
-HelmRelease `image.registry`/`repository`/`tag` blocks (grafana, k8s-sidecar, promtail, botkube, tailscale) are
+HelmRelease `image.registry`/`repository`/`tag` blocks (grafana, k8s-sidecar, botkube, tailscale; promtail until its 2026-12-12 retirement) are
 all versioned. Re-checked 2026-12-01: still only those three (`f9bd4e02`, `6892ffca`, `092fd102`). Every
 `127.0.0.1:30500/` image in use (22, live pods + rendered manifests + HelmRelease values) returned 200 from the
 registry; every `patched_image` is deployed; every `$imagepolicy` marker has a policy and vice versa.
