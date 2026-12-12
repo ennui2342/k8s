@@ -251,14 +251,25 @@
       - GHSA-r277-6w6q-xmqw
 - workload: opsimath/StatefulSet/opsimath-db
   strategy: frozen-rebuild
-  patched_image: 127.0.0.1:30500/postgres:18.7-trixie-patched-20261208
+  patched_image: 127.0.0.1:30500/postgres:18.7-trixie-patched-20261212
   upstream_image: postgres:18.7-trixie
   build_recipe: trivy/patched-images/postgres/Dockerfile
-  reason: "Rebuilt 2026-12-08 (tm 1df0b55a) from the same recipe, same base postgres:18.7-trixie (Docker Hub had no newer trixie tag): the 20261202 build had drifted to 2 new HIGH (CVE-2026-107494, CVE-2026-124709, libssl3t64/openssl QUIC DoS, fix 3.5.10-1~deb13u1 in trixie-security); the apt upgrade now installs openssl 3.5.10-1~deb13u1, Debian layer back to 0 CRITICAL + 0 HIGH (local trivy 0.76.2, --ignore-unfixed). No Postgres version change (18.7-1.pgdg13+5). Earlier: rebased 2026-12-02 (tm 0566980a) from 18.6-trixie onto postgres:18.7-trixie, plus apt upgrade. The 18.6 fork (Debian 13.6) had drifted to 4 CRITICAL + 55 HIGH fixable OS CVEs (apt, gzip, krb5, ...). Plain postgres:18.7-trixie (Debian 13.8, Docker Hub 2026-11-26) still has 2 HIGH (CVE-2026-124851 zstd/libzstd1 1.5.7+dfsg-1, fix 1.5.7+dfsg-1+deb13u1 in trixie-security), so the fork continues; after apt upgrade the debian layer scans 0 CRITICAL + 0 HIGH (local trivy 0.76.2, --ignore-unfixed). Residual 1 CRITICAL + 25 HIGH are Go stdlib/x deps in upstream's /usr/local/bin/gosu binary (present identically in the 18.6 fork and plain 18.7-trixie), out of scope for an apt-upgrade fork. Postgres 18.6->18.7 release notes reviewed (https://www.postgresql.org/docs/18/release-18-7.html): no dump/restore; composite-type versioning needs C extensions rebuilt, but every DB has only plpgsql; REINDEX advice (btree on bpchar, gist_trgm_ops, GIN VACUUM/page-split bugs) checked live in all 11 DBs across birdbox/mg-reporting/opsimath: no bpchar btree or trgm indexes, one GIN index (mg-reporting app_production index_venues_on_source_refs, 224 kB) reindexed after the upgrade as a precaution; no views (INSERT ON CONFLICT on views change), no replication slots, summarize_wal off (no incremental backups)."
-  patched_date: "2026-12-08"
-  critical: 1
-  high: 25
+  reason: "Rebuilt 2026-12-12 (tm a8935961), same base postgres:18.7-trixie: gosu (the root->postgres drop in docker-entrypoint.sh) is now compiled in a build stage from gosu 1.20 source on golang:1.26 (go1.26.12, golang.org/x/sys v0.51.0) instead of upstream's go1.24.6 release binary, clearing its 1 CRITICAL + 25 HIGH Go stdlib/x CVEs; image now scans 0 CRITICAL + 0 HIGH (trivy, --ignore-unfixed). Tested locally: init, PID 1 runs as postgres, clean SIGTERM shutdown, restart. Same gosu stage as the mariadb fork. Before that: Rebuilt 2026-12-08 (tm 1df0b55a) from the same recipe, same base postgres:18.7-trixie (Docker Hub had no newer trixie tag): the 20261202 build had drifted to 2 new HIGH (CVE-2026-107494, CVE-2026-124709, libssl3t64/openssl QUIC DoS, fix 3.5.10-1~deb13u1 in trixie-security); the apt upgrade now installs openssl 3.5.10-1~deb13u1, Debian layer back to 0 CRITICAL + 0 HIGH (local trivy 0.76.2, --ignore-unfixed). No Postgres version change (18.7-1.pgdg13+5). Earlier: rebased 2026-12-02 (tm 0566980a) from 18.6-trixie onto postgres:18.7-trixie, plus apt upgrade. The 18.6 fork (Debian 13.6) had drifted to 4 CRITICAL + 55 HIGH fixable OS CVEs (apt, gzip, krb5, ...). Plain postgres:18.7-trixie (Debian 13.8, Docker Hub 2026-11-26) still has 2 HIGH (CVE-2026-124851 zstd/libzstd1 1.5.7+dfsg-1, fix 1.5.7+dfsg-1+deb13u1 in trixie-security), so the fork continues; after apt upgrade the debian layer scans 0 CRITICAL + 0 HIGH (local trivy 0.76.2, --ignore-unfixed). Residual 1 CRITICAL + 25 HIGH are Go stdlib/x deps in upstream's /usr/local/bin/gosu binary (present identically in the 18.6 fork and plain 18.7-trixie), out of scope for an apt-upgrade fork. Postgres 18.6->18.7 release notes reviewed (https://www.postgresql.org/docs/18/release-18-7.html): no dump/restore; composite-type versioning needs C extensions rebuilt, but every DB has only plpgsql; REINDEX advice (btree on bpchar, gist_trgm_ops, GIN VACUUM/page-split bugs) checked live in all 11 DBs across birdbox/mg-reporting/opsimath: no bpchar btree or trgm indexes, one GIN index (mg-reporting app_production index_venues_on_source_refs, 224 kB) reindexed after the upgrade as a precaution; no views (INSERT ON CONFLICT on views change), no replication slots, summarize_wal off (no incremental backups)."
+  patched_date: "2026-12-12"
+  critical: 0
+  high: 0
 
+
+- workload: allsky/StatefulSet/allsky-db
+  # Also isfdb/StatefulSet/isfdb-db (isfdb/mariadb-statefulset.yaml): same image.
+  strategy: frozen-rebuild
+  patched_image: 127.0.0.1:30500/mariadb:11.8.10-patched-20261212
+  upstream_image: mariadb:11.8.10
+  build_recipe: trivy/patched-images/mariadb/Dockerfile
+  reason: "Forked 2026-12-12 (tm a8935961, for CVE task 48021d6f). Plain mariadb:11.8.10 (newest 11.8 build) ships tianon's gosu 1.20 release binary (newest gosu) built with go1.24.6: 1 CRITICAL + 25 HIGH Go stdlib/x CVEs no upstream tag clears, plus 2 HIGH fixable Ubuntu 24.04 packages. The fork compiles the same gosu 1.20 source on golang:1.26 (go1.26.12, golang.org/x/sys v0.51.0) with gosu's release flags and copies it over /usr/local/bin/gosu, plus a same-base apt upgrade; MariaDB server and docker-entrypoint.sh unchanged. Scans 0 CRITICAL + 0 HIGH (trivy, --ignore-unfixed). Tested locally: init with user/database, PID 1 runs as mysql (uid 999), clean SIGTERM shutdown, restart. Replaces the digest pin mariadb:11.8.10@sha256:f9c8e149... (no Dependabot route covered it). Revert once a plain 11.8.x tag ships a gosu built on a current Go."
+  patched_date: "2026-12-12"
+  critical: 0
+  high: 0
 - workload: monitoring/DaemonSet/promtail
   strategy: frozen-rebuild
   patched_image: 127.0.0.1:30500/promtail:3.6.11-patched-20261209

@@ -1,3 +1,20 @@
+# syntax=docker/dockerfile:1.7
+# --- gosu, rebuilt on current Go (tm a8935961) ---
+# Upstream's /usr/local/bin/gosu is tianon's gosu 1.20 release binary, built with go1.24.6:
+# 1 CRITICAL + 25 HIGH Go stdlib/x CVEs, and 1.20 is gosu's newest release, so no upstream
+# tag clears them. This compiles the same gosu 1.20 source with gosu's own release flags
+# (static, CGO off; see gosu's Dockerfile) on the floating golang:1.26 image (the weekly
+# refresh picks up each Go patch release) and bumps golang.org/x/sys, its one x/ dep.
+# The same stage is in trivy/patched-images/{postgres,mariadb}/Dockerfile: keep them identical.
+FROM --platform=$BUILDPLATFORM golang:1.26-trixie AS gosu
+ARG TARGETOS TARGETARCH
+ADD https://github.com/tianon/gosu.git#1.20 /gosu
+WORKDIR /gosu
+RUN go get golang.org/x/sys@latest && go mod tidy \
+    && CGO_ENABLED=0 GOOS=$TARGETOS GOARCH=$TARGETARCH \
+       go build -v -trimpath -ldflags '-d -w' -o /usr/local/bin/gosu . \
+    && cat go.mod && go version -m /usr/local/bin/gosu
+
 # Rebuilt 2026-12-08 (tm 1df0b55a), same recipe and base: picks up openssl
 # 3.5.10-1~deb13u1 from trixie-security (CVE-2026-107494, CVE-2026-124709).
 # Debian layer 0 CRITICAL / 0 HIGH again; gosu residual tracked in tm a8935961.
@@ -48,3 +65,5 @@ FROM postgres:18.7-trixie
 RUN apt-get update \
     && apt-get upgrade -y \
     && rm -rf /var/lib/apt/lists/*
+COPY --from=gosu /usr/local/bin/gosu /usr/local/bin/gosu
+RUN gosu --version && gosu nobody true

@@ -38,7 +38,10 @@ spec:
                     operator: DoesNotExist
       containers:
         - name: mariadb
-          image: mariadb:11.8.10@sha256:f9c8e1499321d4fef75cd16828bfa6e64a108710ab50c27a27e27812f22afc24
+          # 11.8 LTS: local fork of mariadb:11.8.10 with gosu rebuilt on current Go
+          # (trivy/patched-images.yaml, tm a8935961); same image as allsky/mariadb.yaml.
+          image: 127.0.0.1:30500/mariadb:11.8.10-patched-20261212
+          imagePullPolicy: IfNotPresent
           ports:
             - containerPort: 3306
               name: mysql

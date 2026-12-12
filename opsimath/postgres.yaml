@@ -42,7 +42,7 @@ spec:
           # upgrade picking up trixie-security fixes the upstream tag was baked
           # before (zstd/libzstd1 2026-12-02, openssl 3.5.10 2026-12-08). See
           # trivy/patched-images.yaml and trivy/patched-images/postgres/Dockerfile.
-          image: 127.0.0.1:30500/postgres:18.7-trixie-patched-20261208
+          image: 127.0.0.1:30500/postgres:18.7-trixie-patched-20261212
           imagePullPolicy: IfNotPresent
           ports:
             - containerPort: 5432

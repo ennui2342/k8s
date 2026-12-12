@@ -44,7 +44,7 @@ spec:
         - name: postgres
           # Same local fork as opsimath-db (tracked once, by image string, in
           # trivy/patched-images.yaml) - bump both together.
-          image: 127.0.0.1:30500/postgres:18.7-trixie-patched-20261208
+          image: 127.0.0.1:30500/postgres:18.7-trixie-patched-20261212
           imagePullPolicy: IfNotPresent
           ports:
             - containerPort: 5432
