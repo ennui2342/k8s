@@ -1,60 +1,62 @@
-# Frozen-rebuild of registry.k8s.io/sig-storage/nfs-subdir-external-provisioner:v4.0.2
-# onto a supported base (tm task b1f467fc).
+# Rebuild of registry.k8s.io/sig-storage/nfs-subdir-external-provisioner
+# from a pinned upstream master commit, onto a supported base.
 #
-# Why: upstream v4.0.2 (2021) is still the newest tag ever published to
-# registry.k8s.io, and its base is gcr.io/distroless/static on Debian 9
-# (stretch) — EOL, so trivy reports EOSL and no OS advisories will ever ship
-# for it. No newer upstream tag exists to move to.
+# History: forked 2026-10-25 (tm b1f467fc) as a frozen rebuild of the v4.0.2
+# tag (2021, still the newest tag ever published; its base is EOSL Debian 9
+# distroless). tm 5edc3508 (2026-12-09) bumped the leaf Go modules, leaving
+# 8 HIGH in k8s.io/kubernetes v1.18.0 that only a newer k8s line fixes.
 #
-# Recipe: rebuild the exact v4.0.2 source (same commit the upstream image was
-# built from — fab8b562, unchanged go.mod/go.sum/deps) with a current Go
-# toolchain, statically (CGO_ENABLED=0, same as upstream's Makefile), and put
-# the binary on distroless/static-debian13. No code changes. The toolchain
-# (go1.14 -> current) clears the old Go stdlib CVEs baked into the upstream
-# binary.
-#
-# Dependency bumps (tm 5edc3508, 2026-12-09): the 2020-era Go modules v4.0.2
-# pins carried 37 HIGH fixable CVEs, so the build stage `go get`s fixed
-# versions of the leaf libraries only, never the k8s.io/* modules (client-go/
-# apimachinery 0.18 + sig-storage-lib-external-provisioner v6 stay exactly as
-# upstream pinned them; bumping those is a real port, not a rebuild):
-#   golang.org/x/{crypto,net,text,oauth2} @latest  (API-stable; @latest so the
-#     weekly patched-refresh rebuild picks up future x/ fixes by itself)
-#   github.com/gogo/protobuf v1.3.2, github.com/prometheus/client_golang
-#     v1.11.1 (the CVE fix versions, same major)
-#   github.com/json-iterator/go v1.1.12 + modern-go/reflect2 v1.0.2 (the pair
-#     that's safe on Go >= 1.18; reflect2 1.0.1 is not)
-# Residual: 8 HIGH in k8s.io/kubernetes v1.18.0 itself (kubelet/apiserver
-# advisories; only a client-side util subset is linked in), not fixable
-# without porting the provisioner to a current k8s/client-go line.
+# Since tm fc02d5c9 (2026-12-12) the source is upstream master at a pinned
+# commit (SRC_COMMIT), not the v4.0.2 tag: master has dropped
+# k8s.io/kubernetes entirely and is on client-go v0.35.1 +
+# sig-storage-lib-external-provisioner v6.3.0, but no release has been cut
+# from it. Behaviour changes v4.0.2 -> 05abcf2e that matter here (reviewed):
+#   * Provision now chowns each new dir to NFS_DEFAULT_UID:GID (default 0:0)
+#     and fails if chown/chmod fails. Our export has no root_squash (PV dirs
+#     are 0:0 already), so this is a no-op; mode stays 0777 by default.
+#   * Optional PVC annotations k8s-sigs.io/nfs-directory-{mode,uid,gid}.
+#   * An empty pathPattern result no longer provisions the export root (we
+#     don't use pathPattern).
+#   * Delete maps the PV path by replacing NFS_PATH with /persistentvolumes
+#     instead of taking the basename: identical for our flat layout;
+#     archiveOnDelete handling is unchanged.
+#   * Leader election: lib v6.3.0 still asks client-go for an "endpoints"
+#     lock, which client-go >= 0.24 refuses (klog.Fatalf at startup). Our
+#     Deployment sets ENABLE_LEADER_ELECTION=false (1 replica, Recreate), so it
+#     never gets there. Do NOT turn leader election on with this build.
+# Moving SRC_COMMIT is a reviewed change (re-read the cmd/ diff), not a
+# routine refresh. golang.org/x/{crypto,net,text,oauth2} still float @latest so the weekly
+# patched-refresh rebuild picks up their fixes.
 #
 # Runtime contract kept identical to upstream: single static binary at
-# /nfs-subdir-external-provisioner as ENTRYPOINT, runs as root (uid 0 — the
-# upstream image's User is "0"; it mkdir/chmods subdirectories on the NFS
-# export mounted at /persistentvolumes), no shell needed.
+# /nfs-subdir-external-provisioner as ENTRYPOINT, runs as root (uid 0; it
+# mkdir/chmod/chowns subdirectories on the NFS export mounted at
+# /persistentvolumes), no shell needed.
 FROM --platform=$BUILDPLATFORM docker.io/library/golang:1.27-bookworm AS build
 ARG TARGETOS
 ARG TARGETARCH
-ARG SRC_REF=v4.0.2
-RUN git clone --depth 1 --branch ${SRC_REF} \
-      https://github.com/kubernetes-sigs/nfs-subdir-external-provisioner.git /src
+ARG SRC_COMMIT=05abcf2e07f5f121e313f531c03bd5ccccbe6c9b
+RUN git clone https://github.com/kubernetes-sigs/nfs-subdir-external-provisioner.git /src \
+ && git -C /src checkout --detach ${SRC_COMMIT}
 WORKDIR /src
-RUN go get \
+# upstream's go.mod `replace`s x/crypto, x/net and yaml.v3 to stale versions,
+# so a plain `go get` can't move them: drop those replaces first.
+RUN go mod edit -dropreplace=golang.org/x/crypto -dropreplace=golang.org/x/net \
+      -dropreplace=gopkg.in/yaml.v3 \
+ && go get \
+      gopkg.in/yaml.v3@v3.0.1 \
       golang.org/x/crypto@latest golang.org/x/net@latest \
       golang.org/x/text@latest golang.org/x/oauth2@latest \
-      github.com/gogo/protobuf@v1.3.2 \
-      github.com/prometheus/client_golang@v1.11.1 \
-      github.com/json-iterator/go@v1.1.12 \
-      github.com/modern-go/reflect2@v1.0.2 \
  && go mod tidy
 RUN CGO_ENABLED=0 GOOS=${TARGETOS} GOARCH=${TARGETARCH} \
       go build -mod=mod -trimpath -ldflags '-s -w -extldflags "-static"' \
-      -o /out/nfs-subdir-external-provisioner ./cmd/nfs-subdir-external-provisioner
+      -o /out/nfs-subdir-external-provisioner ./cmd/nfs-subdir-external-provisioner \
+ && go vet -mod=mod ./cmd/...
 
 FROM gcr.io/distroless/static-debian13:latest
 LABEL maintainers="Kubernetes Authors" \
-      description="NFS subdir external provisioner (v4.0.2, leaf Go deps bumped, rebuilt on distroless static-debian13)" \
-      revision="v4.0.2"
+      description="NFS subdir external provisioner (upstream master 05abcf2e, client-go v0.35, rebuilt on distroless static-debian13)" \
+      revision="05abcf2e07f5f121e313f531c03bd5ccccbe6c9b"
 COPY --from=build /out/nfs-subdir-external-provisioner /nfs-subdir-external-provisioner
 USER 0
 ENTRYPOINT ["/nfs-subdir-external-provisioner"]

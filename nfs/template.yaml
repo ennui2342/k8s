@@ -157,7 +157,7 @@ spec:
           # distroless/static-debian13 instead of upstream's EOL Debian 9 base
           # (v4.0.2 is still the newest upstream tag). See
           # trivy/patched-images.yaml + trivy/patched-images/nfs-subdir-external-provisioner/.
-          image: "127.0.0.1:30500/nfs-subdir-external-provisioner:v4.0.2-patched-20261209"
+          image: "127.0.0.1:30500/nfs-subdir-external-provisioner:v4.0.2-master05abcf2e-patched-20261212"
           imagePullPolicy: IfNotPresent
           # Sized from kubectl top (1m CPU / 6Mi steady state, 2026-10-25).
           resources:
@@ -176,6 +176,10 @@ spec:
               value: 192.168.0.76
             - name: NFS_PATH
               value: /mnt/md0/k8s
+            # Must stay "false": the image is built from upstream master
+            # (05abcf2e), whose provisioner lib still asks client-go for an
+            # "endpoints" leader-election lock, which client-go >= 0.24
+            # refuses, so "true" crash-loops at startup (tm fc02d5c9).
             - name: ENABLE_LEADER_ELECTION
               value: "false"
       volumes:
