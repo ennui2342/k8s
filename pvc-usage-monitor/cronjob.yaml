@@ -167,11 +167,15 @@ data:
     # and never auto-close that PVC's over-budget task: no data is not "fine".
     # (CLAUDE.md, Monitoring & Alerting: an unreachable data source fails loud.)
     #
-    # Known blind spot: 8 directories have subdirectories the NAS SSH account
-    # can't read (database datadirs owned by their container uid, mode 0700:
-    # opsimath/birdbox/mg-reporting Postgres read ~24K, plus allsky/isfdb
-    # MariaDB, influxdb, grafana, trivy-cache). Those come back "partial" (a
-    # lower bound) and are logged, not tasked per run: tm c270768a.
+    # Directories with subdirectories the NAS SSH account can't read (database
+    # datadirs owned by their container uid, mode 0700: opsimath/birdbox/
+    # mg-reporting Postgres read only ~24K over SSH, plus allsky/isfdb MariaDB,
+    # influxdb, grafana, trivy-cache) come back "partial" from the SSH pass and
+    # are re-measured below from the pod's own read-only NFS mount of the
+    # export at /nas, as root (the export is no_root_squash), which can read
+    # them. They're small, so this is quick; the big trees stay on the NAS-local
+    # du, which stats far faster than NFS from a Pi. Only if that re-measure
+    # also fails does the dir stay a logged lower bound (tm c270768a).
     PER_DIR_TIMEOUT = 900
     SSH_TIMEOUT = 2400   # under activeDeadlineSeconds (2700)
 
@@ -232,6 +236,26 @@ data:
         else:
             results[d] = ('ok', size)
         print(f'{d}: {results[d][0]} {size or 0} bytes in {b["elapsed"]}s')
+
+    # Re-measure the partial reads from the local root NFS mount (see above).
+    NFS_MOUNT = '/nas'
+    NFS_TIMEOUT = 300
+    for d in dirs:
+        if results[d][0] != 'partial':
+            continue
+        try:
+            rr = subprocess.run(['du', '-sk', '--', os.path.join(NFS_MOUNT, d)],
+                                capture_output=True, text=True, timeout=NFS_TIMEOUT)
+        except subprocess.TimeoutExpired:
+            print(f'{d}: NFS re-measure timed out after {NFS_TIMEOUT}s; keeping SSH lower bound')
+            continue
+        first = rr.stdout.split('\n', 1)[0].split('\t', 1)
+        if rr.returncode == 0 and len(first) == 2 and first[0].isdigit():
+            size = int(first[0]) * 1024
+            results[d] = ('ok', max(size, results[d][1]))
+            print(f'{d}: ok {size} bytes via the NFS mount (was a partial SSH read)')
+        else:
+            print(f'{d}: NFS re-measure failed (exit {rr.returncode}): {rr.stderr.strip()[:200]}')
 
     issues = []
     existing_tasks = get_existing_tasks()
@@ -408,7 +432,20 @@ spec:
             - name: ssh-key
               mountPath: /ssh
               readOnly: true
+            - name: nas
+              mountPath: /nas
+              readOnly: true
+            # Root, so the read-only NFS mount (export is no_root_squash) can
+            # read the 0700 database datadirs the NAS SSH account can't (tm c270768a).
+            securityContext:
+              runAsUser: 0
+              allowPrivilegeEscalation: false
           volumes:
+          - name: nas
+            nfs:
+              server: 192.168.0.76
+              path: /mnt/md0/k8s
+              readOnly: true
           - name: scripts
             configMap:
               name: pvc-usage-monitor-script
