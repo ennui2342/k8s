@@ -319,6 +319,30 @@ data:
     def find_task(prefix, tasks):
         return next((t for t in tasks if t.get('text', '').startswith(prefix)), None)
 
+    # Image digests stay out of task titles: tm parses '@' anywhere on a
+    # task's first line as its location, so 'Update php:8.4-fpm@sha256:...'
+    # gave the task location 'sha256:...' (tm 1717b31e). Image keys below are
+    # digest-free (repo:tag); the digest goes on a '* Digest:' note line.
+    # Titles filed before 2026-12-12 carried it, so matching strips it from
+    # both sides (title_name) and a rewrite drops it from the title.
+    DIGEST_RE = re.compile(r'@sha256:[0-9a-f]+')
+
+    def title_name(image):
+        return DIGEST_RE.sub('', image)
+
+    def undigest_title(text):
+        first, sep, rest = text.partition('\n')
+        return DIGEST_RE.sub('', first) + sep + rest
+
+    def find_titled(head, name, tasks, tail_re):
+        # A task whose title is '<head><name><tail>', with or without a digest
+        # in the image. Returns (task, the image as written in its title).
+        for t in tasks:
+            m = re.match(re.escape(head) + tail_re, t.get('text', ''))
+            if m and title_name(m.group(1)) == name:
+                return t, m.group(1)
+        return None, None
+
     def cve_hash(cve_ids):
         return hashlib.md5(','.join(sorted(cve_ids)).encode()).hexdigest()[:12]
 
@@ -410,7 +434,9 @@ data:
     images = {}
     def add_results(ref, results, workloads):
         os_target = next((r.get('Target') for r in results if r.get('Class') == 'os-pkgs'), None)
-        image = os_target or ref
+        key = os_target or ref
+        image = title_name(key)
+        digest = (DIGEST_RE.search(key) or DIGEST_RE.search(ref) or [None])[0]
         accepted, tracked_by, lapsed = accepted_for(ref) if is_fork(ref) else (set(), None, None)
         if tracked_by or lapsed:
             accepted_info.setdefault(image, {'tracked_by': tracked_by, 'lapsed': lapsed, 'ids': set()})
@@ -425,8 +451,11 @@ data:
             if not vulns:
                 continue
             if image not in images:
-                images[image] = {'critical': 0, 'high': 0, 'cves': {}, 'workloads': set(), 'ref': ref}
+                images[image] = {'critical': 0, 'high': 0, 'cves': {}, 'workloads': set(), 'ref': ref,
+                                 'digests': set()}
             images[image]['workloads'] |= set(workloads)
+            if digest:
+                images[image]['digests'].add(digest[1:])
             for v in vulns:
                 cve_id = v.get('VulnerabilityID', '')
                 if cve_id in images[image]['cves']:
@@ -545,7 +574,8 @@ data:
             if not m:
                 continue
             old_image = m.group(1)
-            if old_image == image or old_image in images or repo_of(old_image) != repo_of(image):
+            old_name = title_name(old_image)
+            if old_name == image or old_name in images or repo_of(old_name) != repo_of(image):
                 continue
             wl_m = re.search(r'^\* Workloads: (.+)$', t['text'], re.M)
             if not wl_m or not set(wl_m.group(1).split(', ')) & info['workloads']:
@@ -602,6 +632,8 @@ data:
         if len(cve_list) > 10:
             notes += f"\n* ... and {len(cve_list) - 10} more CVEs"
         notes += '\n* Workloads: ' + ', '.join(sorted(info['workloads']))
+        if info['digests']:
+            notes += '\n* Digest: ' + ', '.join(sorted(info['digests']))
         if is_fork(info['ref']):
             notes += ('\n* Local fork (trivy/patched-images.yaml): rebuild it from its Dockerfile in '
                       'trivy/patched-images/ to pick up the fixes, bump the tag, and update the entry. '
@@ -622,13 +654,13 @@ data:
         notes += f'\n* CVEHash: {fingerprint}'
         full_text = title + '\n' + notes
 
-        existing = find_task(prefix, cve_scanner_tasks)
+        existing, titled_as = find_titled('Update ', image, cve_scanner_tasks, r'(.+?) — \d')
         if existing is None:
             old = find_retagged(image, info, fingerprint)
             if old is not None:
                 t, old_image = old
                 retagged_ids.add(t['id'])
-                note = f'\n* Retagged by cve-scanner {date.today()}: {old_image} -> {image} (same task, triage kept)'
+                note = f'\n* Retagged by cve-scanner {date.today()}: {title_name(old_image)} -> {image} (same task, triage kept)'
                 if t.get('status') == 'open':
                     # Open: rewrite like any CVE-set change, under the new title.
                     new_text = full_text + note
@@ -641,10 +673,10 @@ data:
                     if not old_hash_m or old_hash_m.group(1) != fingerprint:
                         new_text += (f' The CVE set changed too (now {sev_str}, CVEHash {fingerprint}): '
                                      f're-check the triage.')
-                print(f'Retagging {t["id"]}: {old_image} -> {image}')
+                print(f'Retagging {t["id"]}: {title_name(old_image)} -> {image}')
                 if update_task(t['id'], new_text):
                     t['text'] = new_text  # so the auto-close pass sees the new title
-                    updated_findings.append(f"{image}: {sev_str} (was {old_image})")
+                    updated_findings.append(f"{image}: {sev_str} (was {title_name(old_image)})")
                 continue
             if len(new_findings) >= MAX_NEW_TASKS:
                 deferred.append(image)
@@ -654,16 +686,26 @@ data:
             continue
 
         if existing.get('status') == 'wait':
+            if titled_as != image:
+                # Filed with the digest in its title: take it out, keep the rest.
+                first, _, rest = existing['text'].partition('\n')
+                new_text = prefix + first[len(f"Update {titled_as} — "):] + ('\n' + rest if rest else '')
+                if info['digests'] and '\n* Digest: ' not in new_text:
+                    new_text += '\n* Digest: ' + ', '.join(sorted(info['digests']))
+                print(f'Retitling {existing["id"]}: digest out of the title (§wait, triage kept)')
+                if update_task(existing['id'], new_text):
+                    existing['text'] = new_text
             print(f'Skipping {image}: existing task {existing["id"]} is §wait (already triaged)')
             continue
 
         old_hash_m = re.search(r'CVEHash:\s*(\S+)', existing.get('text', ''))
         old_hash = old_hash_m.group(1) if old_hash_m else None
-        if old_hash == fingerprint:
+        if old_hash == fingerprint and titled_as == image:
             print(f'Skipping {image}: unchanged since existing task {existing["id"]}')
             continue
 
-        print(f'Updating {image}: CVE set changed on existing task {existing["id"]}')
+        print(f'Updating {image}: ' + ('CVE set changed' if old_hash != fingerprint else 'digest out of the title')
+              + f' on existing task {existing["id"]}')
         if update_task(existing['id'], full_text):
             updated_findings.append(f"{image}: {sev_str}")
 
@@ -680,14 +722,15 @@ data:
         m = re.match(r'^Update (.+?) — \d', t.get('text', ''))
         if not m:
             continue
-        image = m.group(1)
+        image = title_name(m.group(1))
         if image in seen_images or image in deferred or is_parked(image):
             continue
         # Not scanned is not clean: never close a task on missing data.
         ref = image.split(' (', 1)[0]
+        unscanned_names = {title_name(u) for u in unscanned}
         wl_m = re.search(r'^\* Workloads: (.+)$', t['text'], re.M)
         task_wls = set(wl_m.group(1).split(', ')) if wl_m else set()
-        if ref in unscanned or task_wls & unscanned or (own_workloads is None and ref.startswith(OWN_PREFIXES)):
+        if ref in unscanned_names or task_wls & unscanned or (own_workloads is None and ref.startswith(OWN_PREFIXES)):
             print(f'Keeping {t["id"]} open: {image} was not scanned this run')
             continue
         if is_k3s_bundled(image):
@@ -704,7 +747,7 @@ data:
         else:
             print(f'Auto-closing {t["id"]}: {image} no longer flagged')
             note = f"\n* Resolved: no longer flagged as of this scan"
-        if update_task(t['id'], set_status(t['text'] + note, 'closed')):
+        if update_task(t['id'], set_status(undigest_title(t['text']) + note, 'closed')):
             closed_findings.append(image)
 
     # --- k3s-bundled images: one consolidated task, rewritten only on change ---
@@ -762,7 +805,7 @@ data:
                 osinfo = meta.get('OS') or {}
                 if not osinfo.get('EOSL'):
                     continue
-                ref = meta.get('Reference') or (meta.get('RepoTags') or ['unknown'])[0]
+                ref = title_name(meta.get('Reference') or (meta.get('RepoTags') or ['unknown'])[0])
                 os_str = f"{osinfo.get('Family', '?')} {osinfo.get('Name', '?')}"
                 found.setdefault(ref, {'os': os_str, 'workloads': set()})['workloads'].add(wl)
         return found
@@ -771,6 +814,7 @@ data:
     for image, report in own_reports:
         osinfo = (report.get('Metadata') or {}).get('OS') or {}
         if osinfo.get('EOSL'):
+            image = title_name(image)
             eosl.setdefault(image, {'os': f"{osinfo.get('Family', '?')} {osinfo.get('Name', '?')}", 'workloads': set()})
             eosl[image]['workloads'] |= set((own_workloads or {}).get(image, []))
     eosl_seen = set()
@@ -788,7 +832,7 @@ data:
                 f"* Fix: move to a supported base (a newer upstream tag on a maintained distro, or "
                 f"rebuild the fork on one). An apk/apt upgrade can't get past the last EOL release.\n"
                 f"* Workloads: {', '.join(sorted(info['workloads']))}")
-        existing = find_task(prefix, cve_scanner_tasks)
+        existing, _ = find_titled('Replace EOL base of ', image, cve_scanner_tasks, r'(.+?) \(')
         if existing is None:
             if create_task(text):
                 new_findings.append(f"{image}: end-of-life OS ({info['os']})")
@@ -796,17 +840,17 @@ data:
             print(f'Skipping EOL {image}: already tracked in {existing["id"]} ({existing.get("status")})')
     for t in cve_scanner_tasks:
         m = re.match(r'^Replace EOL base of (.+?) \(', t.get('text', ''))
-        if not m or t.get('status') not in ('open', 'wait') or m.group(1) in eosl_seen:
+        if not m or t.get('status') not in ('open', 'wait') or title_name(m.group(1)) in eosl_seen:
             continue
         # Same rule as above: not scanned is not clean.
         wl_m = re.search(r'^\* Workloads: (.+)$', t['text'], re.M)
         task_wls = set(wl_m.group(1).split(', ')) if wl_m else set()
-        ref = m.group(1)
-        if ref in unscanned or task_wls & unscanned or (own_workloads is None and ref.startswith(OWN_PREFIXES)):
+        ref = title_name(m.group(1))
+        if ref in {title_name(u) for u in unscanned} or task_wls & unscanned or (own_workloads is None and ref.startswith(OWN_PREFIXES)):
             print(f'Keeping {t["id"]} open: {ref} was not scanned this run')
             continue
         print(f'Auto-closing {t["id"]}: {m.group(1)} no longer on an EOL base')
-        if update_task(t['id'], set_status(t['text'] + '\n* Resolved: no longer on an end-of-life OS as of this scan', 'closed')):
+        if update_task(t['id'], set_status(undigest_title(t['text']) + '\n* Resolved: no longer on an end-of-life OS as of this scan', 'closed')):
             closed_findings.append(f"{m.group(1)}: off its end-of-life OS")
 
     # --- Images no scan could read: one task, kept current, closed when empty ---

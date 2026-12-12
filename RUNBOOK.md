@@ -1777,7 +1777,11 @@ weekly with Trivy and files a `tm` task per vulnerable image, tagged `+cli.claud
 <cli.cve-scanner`. It dedupes on creation (one task per image, updated in place if the CVE set
 changes, auto-closed if the image is no longer flagged; when only the tag moved, the
 scanner retitles the old task to the new tag instead of filing a new one, keeping its §wait and
-notes: same repository, a shared workload, and the old tag gone from the scan) and skips filing tasks entirely for
+notes: same repository, a shared workload, and the old tag gone from the scan). Titles name the image
+as `repo:tag` only, never the digest: tm parses `@` anywhere on a first line as the task's location,
+so `name:tag@sha256:...` titles gave tasks a `sha256:...` location. The digest goes on a `* Digest:`
+line; tasks filed with the old digest titles still dedupe and get the digest taken out when next
+rewritten or closed (tm `1717b31e`). It also skips filing tasks entirely for
 images already tracked in `trivy/patched-images.yaml` (see below).
 
 **Retired 2026-12-11:** the k8s agent is now started by the agent dispatcher
