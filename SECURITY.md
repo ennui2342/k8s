@@ -204,7 +204,6 @@ filing or posting, for testing changes against a real scan.
 | indi-allsky-web never rebuilt (Pi coupling) | `bd73ad88` |
 | Most third-party image tags still bumped by hand | `da4822f8` |
 | OS packages inside our own images (apt/apk) have no owner: Dependabot moves only the `FROM` line, and a re-run of an app's build reuses the cached package layer while the base digest is unchanged, so a Debian security fix needs a Dockerfile change to land (birdbox's ffmpeg, 2026-12-07). Fix decided 2026-12-11 (`23b7de0d`): the weekly scheduled no-cache rebuild in "Who updates what", one task per app repo | birdbox `544110a2`, home-energy `4552827a`, tm `5696c689`, mg-reporting `7255ca2f`, opsimath `8b90f956`, allsky-meteors `e894e9c4`; indi-allsky-web `bd73ad88`, isfdb-adapter `48040ef7` (both once they build in CI) |
-| webdav runs a source rebuild of v5.18.1 (upstream builds every tag, v6.0.0 included, on stale Go 1.26.4), and upstream gives 5.x no more security fixes, so the fork can't revert to a v5 tag; v6 is a breaking major (non-root image, stricter config, PROPFIND Depth) | `f7f96d25` |
 | Flux reports an app deployed once applied, even if it then crash-loops (every Kustomization is `wait: false`) | `7c0c5922` |
 
 ## Adding a new app

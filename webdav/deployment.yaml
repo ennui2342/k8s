@@ -25,14 +25,57 @@ spec:
                 matchExpressions:
                   - key: node-role.kubernetes.io/control-plane
                     operator: DoesNotExist
+      # v6 runs as 1000:1000; data written by v5 (as root) on the NFS PV is root-owned, and
+      # fsGroup doesn't apply to NFS volumes. Idempotent, ~250 files (tm f7f96d25).
+      initContainers:
+      - name: chown-data
+        image: 127.0.0.1:30500/webdav:v6.0.0-patched-20261212
+        imagePullPolicy: IfNotPresent
+        command: ["chown", "-R", "1000:1000", "/data"]
+        securityContext:
+          runAsUser: 0
+          runAsNonRoot: false
+        resources:
+          requests:
+            cpu: 10m
+            memory: 16Mi
+          limits:
+            memory: 64Mi
+        volumeMounts:
+        - name: data
+          mountPath: /data
       containers:
       - name: webdav
-        image: 127.0.0.1:30500/webdav:v5.18.1-patched-20261209
+        image: 127.0.0.1:30500/webdav:v6.0.0-patched-20261212
         imagePullPolicy: IfNotPresent
         args: ["-c", "/config.yml"]
+        securityContext:
+          runAsUser: 1000
+          runAsGroup: 1000
+          runAsNonRoot: true
+          allowPrivilegeEscalation: false
         ports:
         - name: webdav
           containerPort: 6065
+        readinessProbe:
+          httpGet:
+            path: /__webdav__/health
+            port: webdav
+          periodSeconds: 10
+        livenessProbe:
+          httpGet:
+            path: /__webdav__/health
+            port: webdav
+          initialDelaySeconds: 10
+          periodSeconds: 30
+          timeoutSeconds: 5
+          failureThreshold: 4
+        resources:
+          requests:
+            cpu: 10m
+            memory: 32Mi
+          limits:
+            memory: 256Mi
         volumeMounts:
         - name: config
           mountPath: /config.yml
