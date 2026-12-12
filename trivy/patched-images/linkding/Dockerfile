@@ -35,9 +35,14 @@
 # Refreshed 2026-12-09 (task 6b968f31-9288-4ccd-a09c-fd80551498fa): same recipe, --pull
 # --no-cache, picks up openssl 3.5.10, libc6 deb13u6, linux-libc-dev 6.12.121. Residual is
 # still the same 5 Python HIGH (djangorestframework, soupsieve), left to upstream.
+# DRF bump 2026-12-12 (task 324a83d8): djangorestframework 3.16.1->3.18.2 added to the pip
+# pins (CVE-2026-114136/114137/114138; 114137 is improper-token unauthorized access and
+# linkding's REST API uses DRF token auth). linkding's full test suite (1300 tests, incl. the
+# REST API ones) passes in the built image. Residual 2 HIGH: soupsieve only (major bump).
 FROM sissbruecker/linkding:1.46.2
 RUN apt-get update \
     && apt-get -y --only-upgrade dist-upgrade \
     && rm -rf /var/lib/apt/lists/*
 RUN /usr/local/bin/pip --python /etc/linkding/.venv/bin/python install --no-cache-dir --no-deps \
-        "PyJWT==2.14.0" "certifi==2026.10.18" "Django==6.0.8" "urllib3==2.8.0"
+        "PyJWT==2.14.0" "certifi==2026.10.18" "Django==6.0.8" "urllib3==2.8.0" \
+        "djangorestframework==3.18.2"
