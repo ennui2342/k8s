@@ -121,7 +121,7 @@ hours, majors wait), or still by hand where an app isn't in `.github/dependabot.
 | `isfdb-mirror` (isfdb-adapter) | Built on the Mac and pushed to the local registry; predates CI | CI to GHCR + Flux automation: tm `48040ef7` |
 | Third-party apps not yet in `.github/dependabot.yml` | Not moved yet | tm `da4822f8`, a few at a time |
 | `kube-state-metrics` image tag pinned in kube-prometheus-stack values (`v2.21.0`, since 2026-12-09) | Chart 94.6.x (KSM subchart 9.1.1) ships v2.20.0 (10 HIGH Go CVEs, tm `6fc5137a`), and Dependabot can't read HelmRelease values, so the override moves by hand / `#~upgrade`. (The other kube-prometheus-stack pins were dropped with the 94.6.x move; Grafana and its sidecars are local forks, see `trivy/patched-images.yaml`.) | Drop the override once the chart's default KSM is >= v2.21.0: tm `d95b7a31` |
-| Loki image tag pinned in the loki HelmRelease values (`loki.image.tag` `3.6.23`) | Chart 6.55.x ships Loki 3.6.7 (CVEs); a newer Loki only comes with chart 7.x, a chart major, and Dependabot can't read HelmRelease values | Plan the chart 6 -> 7 move, then drop the override: tm `2815e4ad` |
+| Loki image tag pinned in the loki HelmRelease values (`loki.image.tag` `3.6.23`) | Pinned for CVEs when the chart (then grafana/loki 6.55.x) shipped 3.6.7. Since 2026-12-12 the chart is grafana-community 22.0.x (tm `2815e4ad`), whose default is Loki 3.7.x: the pin stayed so the chart move changed one thing at a time. Dependabot can't read HelmRelease values | Move to the chart's 3.7 image and drop the override: tm `067e9cf6` |
 
 Predbat was "bump by hand, on purpose" because it releases several times a week and drives the
 battery. Since 2026-11-29 it is the first app on this repo's Dependabot: one PR a week (Tuesday

@@ -7,6 +7,18 @@ spec:
   interval: 24h
   url: https://grafana.github.io/helm-charts
 ---
+# The OSS Loki chart moved here on 2026-03-16 (forked from grafana/loki 6.55.0, grafana/loki
+# issue 20705). grafana/loki 7.x is now the Grafana Enterprise Logs chart, so it is not the
+# upgrade path. The `grafana` repo above stays for promtail.
+apiVersion: source.toolkit.fluxcd.io/v1
+kind: HelmRepository
+metadata:
+  name: grafana-community
+  namespace: monitoring
+spec:
+  interval: 24h
+  url: https://grafana-community.github.io/helm-charts
+---
 apiVersion: helm.toolkit.fluxcd.io/v2
 kind: HelmRelease
 metadata:
@@ -24,23 +36,37 @@ spec:
   chart:
     spec:
       chart: loki
-      # Pinned to the current minor line, not a wide "6.x.x" range - see
+      # grafana-community chart (see the HelmRepository above), moved from grafana/loki
+      # 6.55.x on 2026-12-12 (tm 2815e4ad). Every major 7.0.0 -> 22.0.0 in the chart
+      # README's "Upgrading" notes was checked against these values: none applies (no
+      # PSP, MinIO, gateway, canary, Cilium policy, ephemeral persistence, registry-in-
+      # repository or headless-service labels here), and `helm template` with these
+      # values renders the same StatefulSet selector and volumeClaimTemplate.
+      # Pinned to the current minor line, not a wide range - see
       # cert-manager/helmrelease.yaml's comment for why (confirmed live 2026-07-30).
-      version: "6.55.x"
+      version: "22.0.x"
       sourceRef:
         kind: HelmRepository
-        name: grafana
+        name: grafana-community
         namespace: monitoring
   values:
-    deploymentMode: SingleBinary
+    # Renamed from SingleBinary in community chart 12.0.0 (same render; the old name is
+    # deprecated). Values for it still live under `singleBinary:`.
+    deploymentMode: Monolithic
+
+    # The community chart defaults memberlist to abort_if_cluster_join_fails: true and
+    # the memberlist Service only lists Ready pods, so a lone pod restarting could find
+    # no one to join and exit. Publishing not-ready addresses lets it join itself.
+    memberlist:
+      service:
+        publishNotReadyAddresses: true
 
     loki:
-      # Image pinned ahead of chart 6.55.x's default (3.6.7) for CVEs (tm d6464e6b,
-      # 2026-12-04): 3.6.7 scanned 1 CRITICAL + 54 HIGH fixable (trivy, arm64), 3.6.23
-      # 0 + 0. 3.6.8 -> 3.6.23 are patch/security releases on the same 3.6 line (Go,
-      # grpc, otel, go-jose, x/crypto bumps, WAL replay hang fix). The charts that ship a
-      # newer Loki are 7.x, a chart major, so moving the range is a human decision; drop
-      # this override once the chart range moves past it.
+      # Image pinned for CVEs (tm d6464e6b, 2026-12-04): the old chart's 3.6.7 scanned
+      # 1 CRITICAL + 54 HIGH fixable (trivy, arm64), 3.6.23 0 + 0. Community chart 22.0.x
+      # defaults to Loki 3.7.x; the pin stays for the chart move so the move changes one
+      # thing at a time. Moving to the chart's own 3.7 image (and dropping this override):
+      # tm 067e9cf6.
       image:
         tag: "3.6.23"
       auth_enabled: false
