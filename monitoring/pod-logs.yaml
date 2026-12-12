@@ -202,7 +202,7 @@ spec:
             - run
             - /etc/alloy/config.alloy
             - --server.http.listen-addr=0.0.0.0:12345
-            - --storage.path=/var/lib/alloy/data
+            - --storage.path=/alloy-data
             - --disable-reporting
           env:
             - name: NODE_NAME
@@ -240,7 +240,7 @@ spec:
               mountPath: /etc/alloy
               readOnly: true
             - name: data
-              mountPath: /var/lib/alloy/data
+              mountPath: /alloy-data
             - name: pods
               mountPath: /var/log/pods
               readOnly: true
@@ -250,7 +250,10 @@ spec:
         - name: config
           configMap:
             name: pod-logs
-        # Positions (and Alloy's other state) survive a pod restart.
+        # Positions (and Alloy's other state) survive a pod restart. Mounted
+        # at /alloy-data, not the image's /var/lib/alloy/data: that parent is
+        # owned by the image's alloy user, and root with every capability
+        # dropped (no DAC_OVERRIDE) can't traverse it.
         - name: data
           hostPath:
             path: /var/lib/alloy-pod-logs
