@@ -44,7 +44,11 @@ spec:
       # this line; a minor/major bump needs a deliberate, reviewed pass.
       # 70.10.x -> 94.6.x on 2026-12-09 (tm 1b232a78): UPGRADE.md 71-94 reviewed
       # against these values; operator v0.81 -> v0.95.2 with its CRDs.
-      version: "94.6.x"
+      # 94.6.x -> 94.7.x on 2026-12-12 (tm d95b7a31): KSM subchart 9.1.1 -> 9.2.0
+      # (KSM v2.21.0 by default, so the v2.21.0 image pin was dropped), grafana
+      # subchart 14.8 -> 14.9; rendered output with these values unchanged
+      # apart from version labels.
+      version: "94.7.x"
       sourceRef:
         kind: HelmRepository
         name: prometheus-community
@@ -400,11 +404,6 @@ spec:
 
     # --- kube-state-metrics ---
     kube-state-metrics:
-      # Pinned ahead of the chart: 94.6.x (KSM subchart 9.1.1) ships v2.20.0,
-      # which carries 10 HIGH Go CVEs fixed in v2.21.0 (tm 6fc5137a). Drop this
-      # override once the chart's default is >= v2.21.0 (SECURITY.md Exceptions).
-      image:
-        tag: v2.21.0
       # Keep KSM's own pod name and IP out of the series it exports (tm a198764f).
       # With honorLabels, a metric that has its own `pod` label (kube_pod_*) keeps
       # it; every other one (kube_job_failed, kube_deployment_*, ...) used to get
