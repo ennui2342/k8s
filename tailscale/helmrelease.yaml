@@ -46,6 +46,10 @@ spec:
         tag: v1.106.4-patched
         pullPolicy: IfNotPresent
     proxyConfig:
+      # Every operator-created proxy (Ingress, Funnel, Connector) gets the
+      # soft worker-preference affinity + hostname spread in proxyclass.yaml
+      # (LINT.md; tm 4e4e23d7). Sets PROXY_DEFAULT_CLASS on the operator.
+      defaultProxyClass: default-workers
       # Locally-patched fork of tailscale/tailscale:v1.106.4 — the image the
       # operator injects (via PROXY_IMAGE) into every proxy StatefulSet it
       # creates (ingress/egress/Connector/Funnel). Rebased 2026-12-08 from the

@@ -1,0 +1,36 @@
+# Default ProxyClass for every proxy the Tailscale operator creates (Ingress
+# proxies, the webdav Funnel, the Connector). The operator generates those
+# StatefulSets itself, so LINT.md's soft worker-preference affinity can only
+# reach them through a ProxyClass. Wired in as the operator default via
+# helmrelease.yaml's proxyConfig.defaultProxyClass, and set explicitly on the
+# Connector (connector.yaml) too.
+#
+# The spread is soft (ScheduleAnyway) across every operator-managed proxy pod
+# (label tailscale.com/managed=true), so one worker going down no longer takes
+# out all Tailscale ingress, Funnel and the Connector at once (tm 4e4e23d7:
+# all 7 ts-* pods had landed on k8s-2, later 5 of 7 on k8s-3).
+#
+# Changing this re-renders every ts-* StatefulSet, i.e. restarts every
+# Tailscale proxy: do it in the 22:00-01:10 window (SCHEDULE.md).
+apiVersion: tailscale.com/v1alpha1
+kind: ProxyClass
+metadata:
+  name: default-workers
+spec:
+  statefulSet:
+    pod:
+      affinity:
+        nodeAffinity:
+          preferredDuringSchedulingIgnoredDuringExecution:
+            - weight: 100
+              preference:
+                matchExpressions:
+                  - key: node-role.kubernetes.io/control-plane
+                    operator: DoesNotExist
+      topologySpreadConstraints:
+        - maxSkew: 1
+          topologyKey: kubernetes.io/hostname
+          whenUnsatisfiable: ScheduleAnyway
+          labelSelector:
+            matchLabels:
+              tailscale.com/managed: "true"

@@ -4,6 +4,9 @@ metadata:
   name: k8s-connector
 spec:
   hostname: k8s-connector
+  # Explicit, alongside the operator default: soft worker affinity + spread
+  # (proxyclass.yaml, tm 4e4e23d7).
+  proxyClass: default-workers
   exitNode: true
   subnetRouter:
     advertiseRoutes:

@@ -898,6 +898,13 @@ are read from the SOPS-encrypted `operator-oauth` secret via `valuesFrom` —
 no manual steps needed. After the operator pod comes up, approve any new
 Tailscale devices in the admin console if they are new machine keys.
 
+Every proxy the operator creates (the `*-ts` Ingresses, the webdav Funnel, the
+Connector) uses the `default-workers` ProxyClass (`tailscale/proxyclass.yaml`,
+set as `proxyConfig.defaultProxyClass` and on the Connector): soft worker
+affinity plus a soft hostname spread, since the operator renders those
+StatefulSets itself and nothing else can give them LINT's affinity. Editing it
+restarts every ts-* proxy, so do it in the 22:00-01:10 window.
+
 ### SyncThing
 
 SyncThing config is persisted on NFS (`/mnt/md0/sync/config`), so device
