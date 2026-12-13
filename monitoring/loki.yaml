@@ -53,13 +53,10 @@ spec:
         publishNotReadyAddresses: true
 
     loki:
-      # Image pinned for CVEs (tm d6464e6b, 2026-12-04): the old chart's 3.6.7 scanned
-      # 1 CRITICAL + 54 HIGH fixable (trivy, arm64), 3.6.23 0 + 0. Community chart 22.0.x
-      # defaults to Loki 3.7.x; the pin stays for the chart move so the move changes one
-      # thing at a time. Moving to the chart's own 3.7 image (and dropping this override):
-      # tm 067e9cf6.
-      image:
-        tag: "3.6.23"
+      # No image override: Loki runs the chart's own appVersion (22.0.1 -> 3.7.11), so the
+      # image moves with chart patches. The 3.6.23 pin (tm d6464e6b) was dropped 2026-12-13
+      # (tm 067e9cf6): 3.7.11 scanned 0 CRITICAL + 0 HIGH fixable (trivy, arm64), and the
+      # 3.7 upgrade notes' breaking changes are all dataobj/Kafka paths we don't use.
       auth_enabled: false
       commonConfig:
         replication_factor: 1
