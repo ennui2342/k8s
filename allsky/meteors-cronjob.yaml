@@ -4,8 +4,10 @@
 # from the images PVC mounted read-only), scores meteor candidates, writes
 # results (sqlite + JPEG crops) to /data, and exits. Once a day it fetches
 # satellite TLEs from celestrak.org over HTTPS (cached in /data; if that
-# fails the satellite check is skipped). CI-built public image, no Flux image
-# automation: bump the tag by hand. Added 2026-11-23 (tm a2316080).
+# fails the satellite check is skipped). It also rewrites /data/public/
+# (meteors.json + crops), served read-only by the allsky-web nginx sidecar at
+# /allsky/meteors/. CI-built public image, Flux image automation
+# (flux-system/allsky-meteors-image-automation.yaml). Added 2026-11-23 (tm a2316080).
 #
 # Ad-hoc rescore of one night (frames are kept 30 days):
 #   kubectl -n allsky create job meteors-night --from=cronjob/allsky-meteors \

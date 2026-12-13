@@ -163,6 +163,35 @@ data:
             add_header X-Cache-Status $upstream_cache_status always;
         }
 
+        # Meteor strip (tm e9a1ad1b): the allsky-meteors scorer rewrites
+        # meteors.json + YYYY-MM-DD/*.jpg into public/ on its PVC after every
+        # pass; only that folder is mounted here (subPath, read-only), so
+        # meteors.sqlite and the working crops are never reachable. Only
+        # .json/.jpg are served, everything else (the bare folder, dotfiles)
+        # is 404. ^~ so no other location takes it; `location = /allsky/`
+        # matches only that exact URI.
+        location ^~ /allsky/meteors/ {
+            root /srv/meteors;
+            autoindex off;
+            location ~ /\. {
+                return 404;
+            }
+            location ~ ^/allsky/meteors/meteors\.json$ {
+                limit_except GET {
+                    deny all;
+                }
+                add_header Cache-Control "max-age=300";
+            }
+            # Names never change once written.
+            location ~ "^/allsky/meteors/[0-9]{4}-[0-9]{2}-[0-9]{2}/[^/]+\.jpe?g$" {
+                limit_except GET {
+                    deny all;
+                }
+                add_header Cache-Control "max-age=86400";
+            }
+            return 404;
+        }
+
         location /indi-allsky/images {
             alias /var/www/html/allsky/images;
             autoindex off;

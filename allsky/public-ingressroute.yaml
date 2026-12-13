@@ -21,6 +21,8 @@
 # /_site/ the shared CSS/tab bar, /nestbox/ the bird box tab (birdbox-web, proxied by
 # nginx; 2026-12-05). The All-sky page reads /weather/weather.json;
 # the old top-level /weather.json route was dropped 2026-12-05 (tm 02db55f4).
+# /allsky/meteors/ is the meteor scorer's published results (meteors.json +
+# crops), read by the All-sky page's Meteors card (tm e9a1ad1b, 2026-12-13).
 #
 # Known consequence of GET/HEAD-only: the gallery/imageviewer/videoviewer
 # pages fetch their image lists with read-only AJAX POSTs (/ajax/gallery,
@@ -39,7 +41,7 @@ spec:
       match: >-
         Host(`zephyr.ecafe.org`) && (Method(`GET`) || Method(`HEAD`)) && (
         Path(`/`) ||
-        Path(`/allsky`) || Path(`/allsky/`) ||
+        Path(`/allsky`) || Path(`/allsky/`) || PathPrefix(`/allsky/meteors/`) ||
         Path(`/weather`) || PathPrefix(`/weather/`) ||
         Path(`/nestbox`) || PathPrefix(`/nestbox/`) ||
         PathPrefix(`/_site/`) ||
