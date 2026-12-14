@@ -795,7 +795,7 @@ To update a custom dashboard: edit in the UI, export the JSON, update the Config
 
 ### Local container registry
 
-`registry/deployment.yaml` deploys `registry:3.1.2` (`registry:2` until 2026-12-09; NFS-backed PVC, NodePort 30500) as the
+`registry/deployment.yaml` deploys `registry:3.1.4` (`registry:2` until 2026-12-09; NFS-backed PVC, NodePort 30500) as the
 target for locally-built custom/CVE-patched images going forward, replacing the `docker
 save` / `scp` / `k3s ctr images import` workflow used throughout this repo's history (see
 `### ISFDB mirror` below, and every entry in
