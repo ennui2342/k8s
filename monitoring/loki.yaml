@@ -178,7 +178,7 @@ spec:
       image:
         registry: "127.0.0.1:30500"
         repository: "k8s-sidecar"
-        tag: "2.14.3-patched"
+        tag: "2.14.3-patched-20261214"
         pullPolicy: IfNotPresent
 
     # Disable extras not needed for single-binary homelab
