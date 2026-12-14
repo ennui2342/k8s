@@ -76,6 +76,15 @@ spec:
             # resolves to Traefik inside the cluster - see ring-mqtt's note).
             - name: MQTT_HOST
               value: mosquitto.default.svc.cluster.local
+            # Prompt #birdbox posts (notify.py): one message per bout, edited as it goes,
+            # plus milestones. Health still goes to #homelab via the usual alerts.
+            - name: DISCORD_WEBHOOK
+              valueFrom:
+                secretKeyRef:
+                  name: birdbox-secrets
+                  key: DISCORD_WEBHOOK
+            - name: BIRDBOX_PAGE_URL
+              value: https://zephyr.ecafe.org/nestbox/
             - name: TZ
               value: Europe/London
           volumeMounts:

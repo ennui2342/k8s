@@ -1130,8 +1130,11 @@ pod), with `/nestbox` on zephyr's allowlist and a `nestbox` entry in `allsky/zep
 - **Re-render a day** (e.g. after a detector fix): delete `public/days/<date>/` on the PV; the next
   nightly run rebuilds it (catch-up window 14 days). It won't re-post that day's digest unless
   the day is yesterday.
-- **Discord:** `#birdbox` via `DISCORD_WEBHOOK` in `birdbox-secrets`. Posts: one "first visit
-  today" (marker in `state/`), and the nightly digest for yesterday if it had any visits.
+- **Discord:** `#birdbox` via `DISCORD_WEBHOOK` in `birdbox-secrets`. The **watcher** posts one
+  message per bout of visits and edits it as the bout continues (state `state/bout.json`), plus
+  milestones (`state/milestones.json`; delete a key to re-arm it). The **nightly renderer** posts
+  the digest for yesterday if it had any visits. A Discord failure is logged and never stops
+  the watcher.
 
 ### indi-allsky (all-sky camera)
 

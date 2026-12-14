@@ -1,8 +1,8 @@
 # The birdbox renderer (source: github.com/ennui2342/birdbox, watcher/birdbox_watcher/render.py,
 # same image as the watcher). Two CronJobs, per SCHEDULE.md:
 #  - birdbox-render-live, every 15 min (near-live, exempt from the windows): today.json,
-#    latest.jpg, season.json for the zephyr.ecafe.org/nestbox/ tab, and one "first visit
-#    today" post to #birdbox.
+#    latest.jpg, season.json for the zephyr.ecafe.org/nestbox/ tab. (Prompt visit posts
+#    come from the watcher itself since 2026-12-14.)
 #  - birdbox-render-nightly, 02:10 in the 02:00-05:00 app jobs window (hard limit 45 min):
 #    finishes yesterday (portrait timelapse, nest frame, best clips from Frigate on the Mac,
 #    construction film) and posts the #birdbox digest.
