@@ -24,7 +24,22 @@
 # Older rebase history: git log of this file and patched-images.yaml.
 # NOTE: base image's Config.User is empty (defaults to root), so `USER root`
 # below is a no-op but kept for parity with the established recipe pattern.
+# tempio rebuild (2026-12-14, tm fff77d05): the base image's /usr/bin/tempio
+# (home-assistant/tempio 2026.07.0, Go 1.26.5, x/crypto v0.31.0) carried 23
+# HIGH. Same source (tag 2026.07.0; upstream HEAD has no .go changes since,
+# only dep bumps), built with upstream's own command (CGO_ENABLED=0,
+# -ldflags "-s -w -X main.TempioVersion=...") on current Go, with
+# golang.org/x/crypto pinned to v0.55.0. Drop this stage once the base image
+# ships a tempio built on Go >= 1.27.3 and x/crypto >= 0.55.0.
+FROM golang:1.27-alpine AS tempio
+RUN apk add --no-cache git \
+ && git clone --depth 1 --branch 2026.07.0 https://github.com/home-assistant/tempio /src
+WORKDIR /src
+RUN go get golang.org/x/crypto@v0.55.0 && go mod tidy \
+ && CGO_ENABLED=0 go build -trimpath -ldflags="-s -w -X main.TempioVersion=2026.07.0" -o /tempio
+
 FROM homeassistant/home-assistant:2026.12.1
 USER root
+COPY --from=tempio /tempio /usr/bin/tempio
 RUN apk update && apk upgrade --no-cache \
  && python3 -m pip install --no-cache-dir --upgrade "pip==26.3"
