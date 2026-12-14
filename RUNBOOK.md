@@ -1843,7 +1843,9 @@ only if it has fewer fixable CRITICAL/HIGH, and from 22:00 pushes it, retags the
 lines and the `patched-images.yaml` entry, commits to main, waits up to 40 min for the old pods to
 be replaced by Ready new ones, and reverts the bump if they aren't. Open `Update <fork>` tasks are
 `§started` while it runs, then closed (clean), or reopened with a note (no better, residual, build
-failed). Failures file their own tasks and every run posts to `#homelab`. Log:
+failed). Failures file their own tasks and every run posts to `#homelab`. A fork whose entry
+changes on main while the run is building (an agent dropped or rebased it) is skipped, not
+deployed (crashed the whole run until 2026-12-14, tm `ff98404e`). Log:
 `~/Library/Logs/patched-refresh/`.
 
 By hand (e.g. after changing a recipe), from any checkout:

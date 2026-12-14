@@ -351,6 +351,20 @@ def deploy(kept):
                 return []
             time.sleep(30)
     sync_clone()
+    # main may have moved while we built (an agent dropped or rebased a fork, e.g. the
+    # curl fork on 2026-12-14, tm ff98404e): skip any fork whose entry is gone, don't crash.
+    current = {e.get('patched_image') for e in
+               yaml.safe_load(open(os.path.join(CLONE, 'trivy/patched-images.yaml'))) or []}
+    for k in [k for k in kept if k['old_ref'] not in current]:
+        kept.remove(k)
+        k['dropped'] = True
+        summary['skipped'].append(f'{k["name"]}: {k["old_ref"]} changed on main during the run, not deployed')
+        run(['docker', 'rmi', push_ref(k['new_ref']), k['new_ref']], check=False)
+        if k['task']:
+            release(k['task'], f'{k["old_ref"]} changed on main while this run was building; '
+                               f'the rebuild {k["new_tag"]} was not deployed')
+    if not kept:
+        return []
     lines = []
     for k in kept:
         if not DRY_RUN:
