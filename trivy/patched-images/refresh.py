@@ -132,6 +132,18 @@ def push_ref(ref):
     return PUSH_REG + ref[len(PULL_REG):]
 
 
+def docker_push(ref, attempts=4):
+    # Docker Desktop sends pushes through its own proxy (192.168.65.1:3128),
+    # which has timed out mid-run (2026-12-14, tm 2db5d04b) and worked again
+    # seconds later. A push is idempotent, so retry before giving up.
+    for attempt in range(1, attempts + 1):
+        r = run(['docker', 'push', '-q', ref], check=attempt == attempts)
+        if r.returncode == 0:
+            return
+        log(f'docker push {ref} failed (attempt {attempt}): {r.stderr.strip()[-300:]}; retrying')
+        time.sleep(20 * attempt)
+
+
 def new_tag(tag):
     """Same scheme as the deployed tag, today's date. None if unrecognised."""
     if re.fullmatch(r'1\.\d{8}\.\d{4}', tag):   # mdns-repeater: 1.YYYYMMDD.HHMM
@@ -368,7 +380,7 @@ def deploy(kept):
     lines = []
     for k in kept:
         if not DRY_RUN:
-            run(['docker', 'push', '-q', push_ref(k['new_ref'])])
+            docker_push(push_ref(k['new_ref']))
         files = tag_files(k['old_tag'])
         changed = retag(files, k['old_tag'], k['new_tag'])
         if not changed:
