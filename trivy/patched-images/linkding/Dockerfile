@@ -39,10 +39,18 @@
 # pins (CVE-2026-114136/114137/114138; 114137 is improper-token unauthorized access and
 # linkding's REST API uses DRF token auth). linkding's full test suite (1300 tests, incl. the
 # REST API ones) passes in the built image. Residual 2 HIGH: soupsieve only (major bump).
+# Refreshed 2026-12-14 (task b50a2eaa): Django 6.0.8->6.0.11 (patch; CVE-2026-132092
+# CRITICAL, CVE-2026-124827 HIGH) and soupsieve 2.8.4->4.0.0 (CVE-2026-126190/126191).
+# soupsieve is a major bump but is only reached through BeautifulSoup's .select()/
+# select_one(), which linkding's runtime code never calls (only its tests do); bs4 4.14.3
+# pins just soupsieve>=1.6.1. 1297/1300 linkding tests pass; the 3 *_with_turbo_* action-view
+# tests fail only because soupsieve 4 changes how their test-helper select_one() matches.
+# Container smoke test ok. Residual 0 CRITICAL + 0 HIGH.
 FROM sissbruecker/linkding:1.46.2
 RUN apt-get update \
     && apt-get -y --only-upgrade dist-upgrade \
     && rm -rf /var/lib/apt/lists/*
 RUN /usr/local/bin/pip --python /etc/linkding/.venv/bin/python install --no-cache-dir --no-deps \
-        "PyJWT==2.14.0" "certifi==2026.10.18" "Django==6.0.8" "urllib3==2.8.0" \
+        "PyJWT==2.14.0" "certifi==2026.10.18" "Django==6.0.11" "urllib3==2.8.0" \
+        "soupsieve==4.0.0" \
         "djangorestframework==3.18.2"
