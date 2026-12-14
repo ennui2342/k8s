@@ -44,16 +44,23 @@ data:
           - alert: AllskyUploadsFailing
             # "Tranfer" is upstream's spelling. Baseline ~5 one-off 503s/timeouts a
             # week; the 2026-11-20 DNS outage ran ~3/min.
+            # Sustained, not a burst: >3 per 5 min held for 15 min. An allsky-web
+            # rollout (Recreate; gunicorn waits for the DB and migrates on start)
+            # is a few minutes of 503s/TLS EOFs, ~27 failures in 4 min on
+            # 2026-12-14 (weekly patched nginx refresh, tm 0e9d63db), which the
+            # old "> 10 in 15m" rule paged on. A real outage still fires in ~20 min.
             expr: |
-              sum(count_over_time({host="indi-allsky", app="indi-allsky"} |= "uploader.processUpload()" |~ "Connection failure|Tranfer failure" [15m])) > 10
+              sum(count_over_time({host="indi-allsky", app="indi-allsky"} |= "uploader.processUpload()" |~ "Connection failure|Tranfer failure" [5m])) > 3
+            for: 15m
             labels:
               severity: warning
               namespace: allsky
             annotations:
               summary: "All-sky camera: uploads to the cluster are failing"
               description: >-
-                More than 10 SyncAPI upload failures from indi-allsky.local in 15 minutes
-                (connection or transfer failures to allsky.k8s.ecafe.org). Check the Pi's
+                SyncAPI uploads from indi-allsky.local have kept failing (more than 3 per
+                5 minutes for over 15 minutes; connection or transfer failures to
+                allsky.k8s.ecafe.org), longer than an allsky-web restart. Check the Pi's
                 DNS / network and the allsky-web pod.
           - alert: AllskyUndervoltage
             expr: |
