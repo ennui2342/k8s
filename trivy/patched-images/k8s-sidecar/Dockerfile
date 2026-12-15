@@ -34,9 +34,15 @@
 #
 # Base image runs as uid 65534:65534 (nobody, non-root) — apk/rm require
 # root, so switch back afterward to preserve the original runtime UID.
+#
+# The python:*-alpine base pins `libcrypto3=<ver>` and `libssl3=<ver>` in
+# /etc/apk/world, so a plain `apk upgrade` silently leaves OpenSSL behind
+# (2.14.3-patched-20261214 kept 3.5.9-r0: CVE-2026-107494/124709, tm
+# f42a5bf3). The `apk add --upgrade` of the bare names replaces those pins.
 FROM docker.io/kiwigrid/k8s-sidecar:2.14.3
 USER root
 RUN apk update && apk upgrade --no-cache \
+ && apk add --no-cache --upgrade libcrypto3 libssl3 \
  && rm -rf /usr/local/lib/python3.14/site-packages/pip \
            /usr/local/lib/python3.14/site-packages/pip-*.dist-info \
            /usr/local/bin/pip /usr/local/bin/pip3 /usr/local/bin/pip3.* \
