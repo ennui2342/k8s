@@ -268,6 +268,24 @@ def retag(files, old, new):
     return changed
 
 
+# Docs that quote a fork's current ref. A full-ref string replace: older tags cited as
+# history don't match, and leaving these stale made the fleet audit flag them (tm c2ec456e).
+DOC_FILES = ('CLAUDE.md', 'RUNBOOK.md')
+
+
+def retag_docs(old_ref, new_ref):
+    changed = []
+    for f in DOC_FILES:
+        path = os.path.join(CLONE, f)
+        if not os.path.exists(path):
+            continue
+        text = open(path).read()
+        if old_ref in text:
+            open(path, 'w').write(text.replace(old_ref, new_ref))
+            changed.append(f)
+    return changed
+
+
 def update_entry(old_ref, new_ref, note):
     path = os.path.join(CLONE, 'trivy/patched-images.yaml')
     text = open(path).read()
@@ -439,6 +457,7 @@ def deploy(kept):
             raise RuntimeError(f'no manifest references {k["old_tag"]} for {k["name"]}')
         note = f'{TODAY}: rebuilt by patched-refresh, {describe(k["before"])} -> {describe(k["after"])}'
         update_entry(k['old_ref'], k['new_ref'], note)
+        changed += retag_docs(k['old_ref'], k['new_ref'])
         k['files'] = changed
         k['expected'] = running_pods(k['old_ref'])
         lines.append(f'- {k["name"]}: {k["old_tag"]} -> {k["new_tag"]}, '
@@ -458,6 +477,7 @@ def revert(failed):
     sync_clone()
     for k in failed:
         retag(k['files'], k['new_tag'], k['old_tag'])
+        retag_docs(k['new_ref'], k['old_ref'])
         update_entry(k['new_ref'], k['old_ref'],
                      f'{TODAY}: refresh to {k["new_tag"]} did not roll out, reverted')
     names = ', '.join(k['name'] for k in failed)

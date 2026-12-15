@@ -1854,7 +1854,8 @@ Every Monday at 21:50 the aswarm pipeline `/Volumes/SSD/pipelines/patched-refres
 For each `frozen-rebuild` entry with a `build_recipe` it scans the deployed tag on the Mac with the
 cve-scanner's own trivy image, rebuilds the recipe (`--pull --no-cache`, arm64), keeps the rebuild
 only if it has fewer fixable CRITICAL/HIGH, and from 22:00 pushes it, retags the `image:`/`tag:`
-lines and the `patched-images.yaml` entry, commits to main, waits up to 40 min for the old pods to
+lines, the `patched-images.yaml` entry and any full-ref mention of the old image in `CLAUDE.md`/
+`RUNBOOK.md` (since 2026-12-15, tm `c2ec456e`; a revert puts those back too), commits to main, waits up to 40 min for the old pods to
 be replaced by Ready new ones, and reverts the bump if they aren't. Open `Update <fork>` tasks are
 `§started` while it runs, then closed (clean), or reopened with a note (no better, residual, build
 failed). Failures file their own tasks and every run posts to `#homelab`. A fork whose entry
