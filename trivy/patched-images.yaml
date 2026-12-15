@@ -406,3 +406,13 @@
   patched_date: "2026-12-11"
   critical: 0
   high: 0
+
+- workload: default/Deployment/mosquitto
+  strategy: frozen-rebuild
+  patched_image: 127.0.0.1:30500/mosquitto:2.1.2-patched-20261215
+  upstream_image: eclipse-mosquitto:2.1.2-alpine
+  build_recipe: trivy/patched-images/mosquitto/Dockerfile
+  reason: "Forked 2026-12-15 (cve-scanner tm ebfcd644). eclipse-mosquitto:2.1.2-alpine (Alpine 3.23.8) scans 0 CRITICAL + 7 HIGH (3 unique, trivy --ignore-unfixed, arm64), all OS packages: busybox/busybox-binsh/ssl_client 1.37.0-r30 CVE-2026-140044 (fixed r31), libcrypto3/libssl3 3.5.9-r0 CVE-2026-107494 and CVE-2026-124709 (fixed 3.5.10-r0). Newest upstream 2.1.4-alpine (Alpine 3.24.4) is no better: the same busybox/openssl CVEs plus 3 sqlite-libs HIGHs (CVE-2026-119373/119374/119379), so no upstream tag to move to. Same-base apk upgrade gives busybox 1.37.0-r31 and openssl 3.5.10-r0: 0 findings at CRITICAL/HIGH; `mosquitto -h` still 2.1.2, entrypoint/cmd unchanged. critical/high are plain upstream's counts at patch time (reconcile baseline). Revert to plain eclipse-mosquitto once an upstream tag ships busybox >= 1.37.0-r31 and openssl >= 3.5.10-r0. History: an earlier fork of the same tag (2026-05-20, gnutls CVEs, per-node import) was reverted to upstream in ed835f3."
+  patched_date: "2026-12-15"
+  critical: 0
+  high: 7
