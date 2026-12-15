@@ -18,17 +18,25 @@
 # current golang:1.26-alpine, so each rebuild picks up the newest Go 1.26.x.
 # To move crane itself, bump CRANE_VERSION + CRANE_COMMIT together.
 #
+# Since 2026-12-15 (tm 220f040d) the build also bumps library deps that carry
+# a fixed CVE but that v0.22.1's go.mod pins older (no newer crane release):
+# klauspost/compress -> v1.20.5 (CVE-2026-116591, zstd DoS, fixed in 1.20.2).
+# Drop a bump once a crane release's own go.mod is at or past it.
+#
 # Build/push (tag: <crane version>-YYYYMMDD, arm64 nodes):
 #   docker buildx build --platform linux/arm64 --pull --load \
-#     -t 192.168.0.8:30500/crane:0.22.1-20261210 trivy/crane/
-#   docker push 192.168.0.8:30500/crane:0.22.1-20261210
+#     -t 192.168.0.8:30500/crane:0.22.1-20261215 trivy/crane/
+#   docker push 192.168.0.8:30500/crane:0.22.1-20261215
 #
 # discover.sh needs only crane plus busybox sh/grep -E/sed -E/awk/sort/cut.
 FROM golang:1.26-alpine AS build
 ARG CRANE_VERSION=v0.22.1
 ARG CRANE_COMMIT=8a72a424fdecb4caa14f2d525e5d2503331442b5
+ARG COMPRESS_VERSION=v1.20.5
 ADD https://github.com/google/go-containerregistry.git#${CRANE_COMMIT} /src
 WORKDIR /src
+RUN go get github.com/klauspost/compress@${COMPRESS_VERSION} && go mod tidy \
+ && rm -rf vendor
 RUN CGO_ENABLED=0 go build -o /crane -trimpath \
       -ldflags="-s -w \
         -X github.com/google/go-containerregistry/cmd/crane/cmd.Version=${CRANE_VERSION} \
