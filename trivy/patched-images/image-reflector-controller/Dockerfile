@@ -11,6 +11,9 @@
 #   1. build stage: the exact v1.3.1 source, upstream's own build command
 #      (CGO_ENABLED=0, -trimpath -a), with ONE dependency change:
 #      golang.org/x/net v0.61.0 -> v0.62.0 (pinned, the fix version).
+#      2026-12-15 (tm c8764b91): also github.com/klauspost/compress -> v1.20.5
+#      (CVE-2026-116591, zstd DoS, fix 1.20.2; v1.3.1's go.mod pins an older one).
+#      Drop both pins once a fluxcd release ships them.
 #   2. runtime: the upstream v1.3.1 image itself (ca-certificates, USER 65534,
 #      ENTRYPOINT), `apk upgrade`d, with the rebuilt binary copied over
 #      /usr/local/bin/image-reflector-controller.
@@ -24,7 +27,7 @@ RUN apk add --no-cache git
 RUN git clone --depth 1 --branch ${SRC_REF} \
       https://github.com/fluxcd/image-reflector-controller.git /workspace
 WORKDIR /workspace
-RUN go get golang.org/x/net@v0.62.0 && go mod tidy
+RUN go get golang.org/x/net@v0.62.0 github.com/klauspost/compress@v1.20.5 && go mod tidy
 RUN CGO_ENABLED=0 GOOS=${TARGETOS} GOARCH=${TARGETARCH} \
       go build -trimpath -a -o /out/image-reflector-controller main.go
 
