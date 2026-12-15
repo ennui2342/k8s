@@ -29,11 +29,10 @@ spec:
                     operator: DoesNotExist
       containers:
       - name: syncthing
-        # Frozen-rebuild fork of lscr.io/linuxserver/syncthing:v2.1.7-ls238
-        # (Alpine 3.24.4), apk-upgraded for the OS CVEs that build still carries
-        # (openssl, busybox). Rebased 2026-12-05 from v2.1.3-ls228.
-        # See trivy/patched-images.yaml + trivy/patched-images/syncthing/.
-        image: 127.0.0.1:30500/syncthing:2.1.7-ls238-patched-20261205
+        # Plain upstream LinuxServer build (Alpine 3.24.4). The local fork
+        # (127.0.0.1:30500/syncthing:*-patched) was retired 2026-12-15 (tm f8fe0d53):
+        # v2.2.0-ls240 scans 0 CRITICAL + 0 HIGH, OS and syncthing binary.
+        image: lscr.io/linuxserver/syncthing:v2.2.0-ls240
         imagePullPolicy: IfNotPresent
         env:
         - name: TZ
