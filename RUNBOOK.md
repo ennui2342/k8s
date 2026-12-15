@@ -1786,7 +1786,19 @@ notes: same repository, a shared workload, and the old tag gone from the scan). 
 as `repo:tag` only, never the digest: tm parses `@` anywhere on a first line as the task's location,
 so `name:tag@sha256:...` titles gave tasks a `sha256:...` location. The digest goes on a `* Digest:`
 line; tasks filed with the old digest titles still dedupe and get the digest taken out when next
-rewritten or closed (tm `1717b31e`). It also skips filing tasks entirely for
+rewritten or closed (tm `1717b31e`). **Shared CVE sets** (tm `b2df07a3`, 2026-12-15): images whose
+fixable CVE set (`CVEHash`) is identical and whose fix route matches (`local`: local-registry forks
+and builds; `own`: our `ghcr.io/ennui2342/` images; `ns:<namespace>`: third-party images used in the
+same namespace(s), e.g. cert-manager's three) get one `Shared CVE set in N images (<route>)` task,
+with `* Images:`, `* SharedCVEGroup:` and `* CVEHash:` lines. An open per-image task for a member is
+closed as `Folded into <id>` (the group lists it under `* Folded in:`); a member whose own task is
+§wait/started or deferred to a future date stays on it. When the set shifts, the open group on the
+same route sharing an image is reused (a §wait one keeps its title and notes, only those three lines
+change, plus a "re-check the triage" note). A group is never split back into per-image tasks; it
+closes when none of its images is flagged. patched-refresh claims a group task if any listed image
+is one of its forks and settles it at the end: closed only if every listed image was refreshed clean,
+otherwise reopened with one line per image. Each group counts once toward `MAX_NEW_TASKS`. Test a
+change with `DRY_RUN=1`, or against a fake tm with `TM_API=<url>`. It also skips filing tasks entirely for
 images already tracked in `trivy/patched-images.yaml` (see below).
 
 **Retired 2026-12-11:** the k8s agent is now started by the agent dispatcher

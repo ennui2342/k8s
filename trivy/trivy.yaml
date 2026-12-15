@@ -234,7 +234,7 @@ data:
     from datetime import date, datetime, timedelta, timezone
     import yaml
 
-    TM_API = 'http://api.tm.svc.cluster.local:8081'
+    TM_API = os.environ.get('TM_API', 'http://api.tm.svc.cluster.local:8081')  # override for tests only
     webhook = os.environ['DISCORD_WEBHOOK']
     PATCHED_IMAGES_PATH = '/config/patched-images.yaml'
     RECONCILE_DIR = '/report/reconcile'
@@ -592,8 +592,8 @@ data:
     updated_findings = []
     bundled = {}  # k3s-bundled images, folded into one k3s-upgrade task below
     deferred = []
-    # Worst first, so MAX_NEW_TASKS keeps the ones that matter most.
-    for image, info in sorted(images.items(), key=lambda kv: (-kv[1]['critical'], -kv[1]['high'], kv[0])):
+    # One image, one task (images not folded into a shared-CVE group above).
+    def file_image(image, info):
         # Forks are NOT suppressed (they were until 2026-11-29, which hid every
         # CVE published after a fork was built): a fixable CVE in a fork means
         # rebuild it. Reconciliation still separately checks whether upstream
@@ -601,7 +601,7 @@ data:
         # entries stay silent here.
         if is_parked(image):
             print(f'Suppressing {image}: deferred-migration entry in patched-images.yaml')
-            continue
+            return
 
         # k3s-bundled Addon (rancher/*): no standalone bump exists, only a k3s
         # upgrade fixes it. A per-image task here just got closed as a duplicate
@@ -610,7 +610,7 @@ data:
         # 2026-09-21 and again 2026-09-28. Fold them into that one task instead.
         if is_k3s_bundled(image):
             bundled[image] = info
-            continue
+            return
 
         seen_images.add(image)
         critical = info['critical']
@@ -677,13 +677,13 @@ data:
                 if update_task(t['id'], new_text):
                     t['text'] = new_text  # so the auto-close pass sees the new title
                     updated_findings.append(f"{image}: {sev_str} (was {title_name(old_image)})")
-                continue
+                return
             if len(new_findings) >= MAX_NEW_TASKS:
                 deferred.append(image)
-                continue
+                return
             if create_task(full_text):
                 new_findings.append(f"{image}: {sev_str}")
-            continue
+            return
 
         if existing.get('status') == 'wait':
             if titled_as != image:
@@ -696,18 +696,238 @@ data:
                 if update_task(existing['id'], new_text):
                     existing['text'] = new_text
             print(f'Skipping {image}: existing task {existing["id"]} is §wait (already triaged)')
-            continue
+            return
 
         old_hash_m = re.search(r'CVEHash:\s*(\S+)', existing.get('text', ''))
         old_hash = old_hash_m.group(1) if old_hash_m else None
         if old_hash == fingerprint and titled_as == image:
             print(f'Skipping {image}: unchanged since existing task {existing["id"]}')
-            continue
+            return
 
         print(f'Updating {image}: ' + ('CVE set changed' if old_hash != fingerprint else 'digest out of the title')
               + f' on existing task {existing["id"]}')
         if update_task(existing['id'], full_text):
             updated_findings.append(f"{image}: {sev_str}")
+
+    # --- Shared CVE sets: one task per group, not one per image ---
+    # The 2026-12-14 scan hit MAX_NEW_TASKS for the third Monday running, and
+    # most of its 25 tasks were a few CVE sets on shared bases (busybox/openssl
+    # on alpine 3.24, debian 13.x on the cert-manager images, 1 HIGH on four
+    # alpine forks), each costing its own agent run (tm b2df07a3). Images with
+    # the same fixable CVE set (CVEHash) AND the same fix route now share one
+    # task listing them all. Routes:
+    #   local  - images in our local registry: forks and our own builds, all
+    #            rebuilt from this repo (patched-refresh claims these groups);
+    #   own    - our CI-built app images (ghcr.io/ennui2342/): the fix is a base
+    #            bump in each app repo;
+    #   ns:<n> - third-party images used in the same namespace(s): one chart or
+    #            one release, bumped together (cert-manager's three images).
+    # A group's identity is its route plus CVEHash; when the CVE set shifts, the
+    # open group task on that route sharing an image is reused (triage kept, as
+    # find_retagged does for one image). An image whose own per-image task is
+    # triaged (§wait/started) or deferred (due in the future) stays on it; an
+    # open per-image task is closed as folded into the group. A group task
+    # closes when none of its images is flagged, and is never turned back
+    # into per-image tasks, even at one image left.
+    GROUP_TITLE = 'Shared CVE set in '
+    GROUP_MARK_RE = re.compile(r'^\* SharedCVEGroup: (\S+)$', re.M)
+    GROUP_IMAGES_RE = re.compile(r'^\* Images: (.+)$', re.M)
+
+    def fix_route(image, info):
+        ref = info['ref']
+        if is_fork(ref) or ref.startswith('127.0.0.1:30500/'):
+            return 'local'
+        if is_own_app(ref):
+            return 'own'
+        namespaces = sorted({w.split('/', 1)[0] for w in info['workloads']})
+        return 'ns:' + ','.join(namespaces) if namespaces else 'image:' + image
+
+    def route_label(route):
+        if route == 'local':
+            return 'local forks and builds'
+        if route == 'own':
+            return 'our app images'
+        return 'namespace ' + route[3:].replace(',', ', ')
+
+    def sev_of(info):
+        parts = []
+        if info['critical']:
+            parts.append(f"{info['critical']} CRITICAL")
+        if info['high']:
+            parts.append(f"{info['high']} HIGH")
+        return ' + '.join(parts)
+
+    def group_of(t):
+        m = GROUP_MARK_RE.search(t.get('text', ''))
+        if not m:
+            return None
+        h = re.search(r'CVEHash:\s*(\S+)', t['text'])
+        im = GROUP_IMAGES_RE.search(t['text'])
+        return {'task': t, 'route': m.group(1), 'hash': h.group(1) if h else None,
+                'images': [title_name(i) for i in im.group(1).split('; ')] if im else []}
+
+    group_tasks = [g for g in (group_of(t) for t in cve_scanner_tasks) if g]
+    group_task_ids = {g['task']['id'] for g in group_tasks}
+    now = datetime.now(timezone.utc)
+
+    def own_task(image, info, fingerprint):
+        # The per-image task this image would be filed on: its own title, or
+        # an earlier tag's (find_retagged). Read only.
+        t, _ = find_titled('Update ', image, cve_scanner_tasks, r'(.+?) — \d')
+        if t is None:
+            old = find_retagged(image, info, fingerprint)
+            t = old[0] if old else None
+        return t
+
+    def pinned(t):
+        # Triaged or deferred: leave the image on its own task.
+        if t is None:
+            return False
+        if t.get('status') != 'open':
+            return True
+        due = t.get('due')
+        try:
+            return bool(due) and datetime.fromisoformat(due.replace('Z', '+00:00')) > now
+        except ValueError:
+            return False
+
+    fingerprints = {}
+    buckets = {}  # (route, CVEHash) -> [images]
+    singles = []
+    for image, info in images.items():
+        if is_parked(image) or is_k3s_bundled(image):
+            singles.append(image)  # file_image suppresses/folds these as before
+            continue
+        fp = cve_hash(info['cves'].keys())
+        fingerprints[image] = fp
+        if pinned(own_task(image, info, fp)):
+            singles.append(image)
+            continue
+        buckets.setdefault((fix_route(image, info), fp), []).append(image)
+
+    groups = []  # {'route', 'hash', 'images', 'g': existing group or None}
+    used_groups = set()
+    matched = {}
+    for key, members in sorted(buckets.items()):
+        g = next((g for g in group_tasks if (g['route'], g['hash']) == key
+                  and g['task']['id'] not in used_groups), None)
+        if g:
+            used_groups.add(g['task']['id'])
+            matched[key] = g
+    for key, members in sorted(buckets.items()):
+        g = matched.get(key)
+        if g is None:
+            # Same route, CVE set changed: reuse the group task sharing an image.
+            g = next((g for g in group_tasks if g['route'] == key[0]
+                      and g['task']['id'] not in used_groups and set(g['images']) & set(members)), None)
+            if g:
+                used_groups.add(g['task']['id'])
+        if g or len(members) > 1:
+            groups.append({'route': key[0], 'hash': key[1], 'images': sorted(members), 'g': g})
+        else:
+            singles.extend(members)
+
+    folded_into = {}  # per-image task id -> group task id
+
+    def file_group(grp):
+        members = grp['images']
+        infos = [images[i] for i in members]
+        info = max(infos, key=lambda i: (i['critical'], i['high']))
+        sev_str = sev_of(info)
+        priority = '!2' if info['critical'] else '!3'
+        label = route_label(grp['route'])
+        title = (f"{GROUP_TITLE}{len(members)} image{'s' if len(members) != 1 else ''} ({label}) — "
+                 f"{sev_str} fixable CVEs {priority} #~upgrade +cli.claude-code.k8s <cli.cve-scanner")
+        cve_list = list(info['cves'].values())
+        workloads = sorted({w for i in infos for w in i['workloads']})
+        if grp['route'] == 'local':
+            how = ('Local forks and builds (trivy/patched-images.yaml, or their own build dirs): '
+                   'rebuild each from its recipe to pick up the fixes, bump the tag, update the entry. '
+                   'patched-refresh (Mondays 21:50) rebuilds the forks with a recipe first and notes '
+                   'what it did here. Anything no rebuild fixes goes under the entry\'s '
+                   'accepted_residual with the task that tracks the real fix (SECURITY.md).')
+        elif grp['route'] == 'own':
+            how = (f'Our own app images: the fix belongs in each app repo, usually the same base image '
+                   f'bump. Library CVEs are listed only after {LIB_GRACE_DAYS} days, so Dependabot has '
+                   f'had its chance. OS CVEs need a rebuild. See SECURITY.md.')
+        else:
+            how = ('Third-party images from the same namespace: usually one chart or one release, '
+                   'so bump them together (the chart version, or each tag to the release that fixes this).')
+        notes = '* Images: ' + '; '.join(members)
+        notes += '\n' + '\n'.join(f"* {c}" for c in cve_list[:10])
+        if len(cve_list) > 10:
+            notes += f"\n* ... and {len(cve_list) - 10} more CVEs"
+        notes += '\n* Workloads: ' + ', '.join(workloads)
+        notes += f'\n* One task for every image with this exact CVE set and fix route. {how}'
+        notes += f"\n* SharedCVEGroup: {grp['route']}"
+        notes += f"\n* CVEHash: {grp['hash']}"
+
+        # Open per-image tasks for these images fold into this one.
+        folding = []
+        for image in members:
+            t = own_task(image, images[image], fingerprints[image])
+            if t is not None and t.get('status') == 'open' and t['id'] not in folded_into:
+                folding.append((t, image))
+        fold_lines = ''.join(f"\n* Folded in: {t['id'][:8]} ({image}), see its notes"
+                             for t, image in folding)
+        g = grp['g']
+        seen_images.update(members)
+
+        if g is None:
+            if len(new_findings) >= MAX_NEW_TASKS:
+                deferred.extend(members)
+                return
+            gid = create_task(title + '\n' + notes + fold_lines)
+            if not gid:
+                return
+            new_findings.append(f"{len(members)} images, one CVE set ({label}): {sev_str}")
+        else:
+            t = g['task']
+            gid = t['id']
+            gone = [i for i in g['images'] if i not in members]
+            joined = [i for i in members if i not in g['images']]
+            if g['hash'] == grp['hash'] and not gone and not joined and not folding:
+                print(f"Skipping shared CVE set {gid}: unchanged ({len(members)} images)")
+                return
+            change = []
+            if gone:
+                change.append('no longer flagged: ' + ', '.join(gone))
+            if joined:
+                change.append('added: ' + ', '.join(joined))
+            if g['hash'] != grp['hash']:
+                change.append(f"CVE set changed (now {sev_str})")
+            note = f"\n* cve-scanner {date.today()}: " + ('; '.join(change) or 'images folded in')
+            if t.get('status') == 'open':
+                kept = ''.join('\n' + l for l in t['text'].split('\n') if l.startswith('* Folded in: '))
+                new_text = title + '\n' + notes + kept + fold_lines + note
+            else:
+                # §wait (or claimed): keep its title and triage, refresh only the
+                # scanner's own lines so the next scan still matches it.
+                new_text = t['text']
+                new_text = GROUP_IMAGES_RE.sub(lambda _: '* Images: ' + '; '.join(members), new_text, count=1)
+                new_text = re.sub(r'^\* Workloads: .+$', lambda _: '* Workloads: ' + ', '.join(workloads),
+                                  new_text, count=1, flags=re.M)
+                new_text = re.sub(r'^\* CVEHash: \S+$', lambda _: f"* CVEHash: {grp['hash']}",
+                                  new_text, count=1, flags=re.M)
+                new_text += fold_lines + note + (': re-check the triage' if g['hash'] != grp['hash'] else '')
+            print(f"Updating shared CVE set {gid}: {'; '.join(change) or 'folding'}")
+            if not update_task(gid, new_text):
+                return
+            t['text'] = new_text
+            updated_findings.append(f"{len(members)} images, one CVE set ({label}): {sev_str}")
+        for t, image in folding:
+            folded_into[t['id']] = gid
+            retagged_ids.add(t['id'])
+
+    # Worst first, so MAX_NEW_TASKS keeps the ones that matter most.
+    units = [(images[i]['critical'], images[i]['high'], i, None) for i in singles]
+    units += [(max(images[i]['critical'] for i in grp['images']), max(images[i]['high'] for i in grp['images']),
+               grp['images'][0], grp) for grp in groups]
+    for crit, high, name, grp in sorted(units, key=lambda u: (-u[0], -u[1], u[2])):
+        if grp is None:
+            file_image(name, images[name])
+        else:
+            file_group(grp)
 
     # --- Auto-close tasks for images no longer flagged ---
     # §wait tasks too: §wait means "don't rewrite or re-file", not "never
@@ -723,6 +943,12 @@ data:
         if not m:
             continue
         image = title_name(m.group(1))
+        if t['id'] in folded_into:
+            gid = folded_into[t['id']]
+            print(f'Closing {t["id"]}: {image} folded into shared CVE set task {gid}')
+            note = f"\n* Folded into {gid[:8]} (cve-scanner {date.today()}): same CVE set and fix as other images, one task for all"
+            update_task(t['id'], set_status(undigest_title(t['text']) + note, 'closed'))
+            continue
         if image in seen_images or image in deferred or is_parked(image):
             continue
         # Not scanned is not clean: never close a task on missing data.
@@ -749,6 +975,31 @@ data:
             note = f"\n* Resolved: no longer flagged as of this scan"
         if update_task(t['id'], set_status(undigest_title(t['text']) + note, 'closed')):
             closed_findings.append(image)
+
+    # Shared CVE set tasks no group matched this run: close once none of their
+    # images is flagged, by the same not-scanned-is-not-clean rule.
+    for g in group_tasks:
+        t = g['task']
+        if t['id'] in used_groups or t.get('status') not in ('open', 'wait'):
+            continue
+        unscanned_names = {title_name(u) for u in unscanned}
+        wl_m = re.search(r'^\* Workloads: (.+)$', t['text'], re.M)
+        task_wls = set(wl_m.group(1).split(', ')) if wl_m else set()
+        refs = [i.split(' (', 1)[0] for i in g['images']]
+        if any(i in deferred for i in g['images']) or task_wls & unscanned or any(
+                r in unscanned_names for r in refs) or (
+                own_workloads is None and any(r.startswith(OWN_PREFIXES) for r in refs)):
+            print(f'Keeping shared CVE set {t["id"]} open: an image was deferred or not scanned this run')
+            continue
+        # Its images are clean, or flagged with a different CVE set and filed
+        # on another task this run (every flagged, non-deferred image is).
+        elsewhere = [i for i in g['images'] if i in images]
+        print(f'Auto-closing shared CVE set {t["id"]}: ' +
+              (f'{", ".join(elsewhere)} now tracked on other tasks' if elsewhere else 'none of its images flagged'))
+        note = ('\n* Resolved: none of its images flagged as of this scan' if not elsewhere else
+                f'\n* Closed: no longer one CVE set; still flagged and filed on their own tasks: {", ".join(elsewhere)}')
+        if update_task(t['id'], set_status(t['text'] + note, 'closed')):
+            closed_findings.append(f"shared CVE set ({route_label(g['route'])}): {', '.join(g['images'])}")
 
     # --- k3s-bundled images: one consolidated task, rewritten only on change ---
     # Reuses the existing #~k3s-upgrade task (usually human-made and §wait) if

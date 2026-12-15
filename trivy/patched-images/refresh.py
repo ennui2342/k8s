@@ -18,6 +18,9 @@ rollout, and revert any that doesn't come up Ready.
 tm: the image's open `Update <image>` task is set §started while this works on
 it (the agent-orchestrator only picks open tasks), closed when the new tag is
 running, and otherwise reopened with a note saying what the rebuild did. A
+`Shared CVE set in N images` task listing the image (cve-scanner groups images
+with one CVE set, tm b2df07a3) is claimed the same way and settled once: closed
+if every image it lists was refreshed clean, otherwise reopened with a line each. A
 failed build, a failed rollout or a crash files its own task. Never silent.
 
 Runs from the aswarm pipeline /Volumes/SSD/pipelines/patched-refresh.yaml in a
@@ -103,10 +106,60 @@ def tm_create(text):
          '-H', 'Content-Type: application/json', '-d', json.dumps({'text': text})])
 
 
-def release(task, note):
+def release(task, note, ref=None):
     """Hand a claimed task back to the agents, saying what this run did."""
+    if ref and is_group(task):
+        group_notes.setdefault(task['id'], []).append((ref, note, False))
+        return
     if claimed.pop(task['id'], None) is not None:
         tm_update(task, 'open', note)
+
+
+def finish(task, note, ref):
+    """This run fixed the image fully: close its task."""
+    if is_group(task):
+        group_notes.setdefault(task['id'], []).append((ref, note, True))
+        return
+    claimed.pop(task['id'], None)
+    tm_update(task, 'closed', note)
+
+
+# A cve-scanner "Shared CVE set in N images" task covers several images with the
+# same CVE set (tm b2df07a3). It is claimed if any of its images is a fork this
+# run refreshes, and settled once at the end: closed if every image in it was
+# refreshed clean, otherwise handed back with a line per image.
+group_notes = {}   # group task id -> [(ref, note, fully fixed)]
+GROUP_IMAGES_RE = re.compile(r'^\* Images: (.+)$', re.M)
+
+
+def is_group(task):
+    return '\n* SharedCVEGroup: ' in task['text']
+
+
+def group_refs(task):
+    m = GROUP_IMAGES_RE.search(task['text'])
+    return [re.sub(r'@sha256:[0-9a-f]+', '', i.split(' (', 1)[0]) for i in m.group(1).split('; ')] if m else []
+
+
+def task_for(ref, tasks):
+    """The open task for this image: its own, or a shared-CVE-set task listing it."""
+    return next((t for t in tasks if t['status'] == 'open' and
+                 (t['text'].startswith(f'Update {ref}') or (is_group(t) and ref in group_refs(t)))), None)
+
+
+def settle_groups():
+    for tid, outcomes in group_notes.items():
+        task = claimed.get(tid)
+        if task is None:
+            continue
+        note = '; '.join(f'{r[len(PULL_REG) + 1:]}: {n}' for r, n, _ in outcomes)
+        done = {r for r, _, fixed in outcomes if fixed}
+        members = group_refs(task)
+        if members and set(members) <= done:
+            claimed.pop(tid, None)
+            tm_update(task, 'closed', note)
+        else:
+            release(task, note + ('. Not every image in this set was fixed; the rest is for the agents.'))
 
 
 # --- Discord -------------------------------------------------------------------
@@ -299,8 +352,7 @@ def refresh(entries, tasks, trivy):
         ref = e['patched_image']
         name = ref[len(PULL_REG) + 1:].rsplit(':', 1)[0]
         tag = ref.rsplit(':', 1)[1]
-        task = next((t for t in tasks if t['text'].startswith(f'Update {ref}')
-                     and t['status'] == 'open'), None)
+        task = task_for(ref, tasks)
         tagged = new_tag(tag)
         if not tagged:
             summary['skipped'].append(f'{name}: tag {tag} has no recognised scheme')
@@ -312,7 +364,7 @@ def refresh(entries, tasks, trivy):
             if not before:
                 summary['clean'].append(name)
                 if task:
-                    release(task, 'deployed tag scans clean on the Mac; left for the next weekly scan')
+                    release(task, 'deployed tag scans clean on the Mac; left for the next weekly scan', ref)
                 continue
             new_ref = f'{PULL_REG}/{name}:{tagged}'
             log(f'{name}: {describe(before)} on {tag}; building {tagged}')
@@ -328,7 +380,7 @@ def refresh(entries, tasks, trivy):
             summary['failed'].append(f'{name}: build or scan failed')
             title = f'Auto-refresh of {ref} failed'
             if task:
-                release(task, f'rebuild failed, needs an agent: {msg}')
+                release(task, f'rebuild failed, needs an agent: {msg}', ref)
             elif not any(t['text'].startswith(title) for t in tasks):
                 tm_create(f'{title} !2 #~upgrade +cli.claude-code.k8s <{SOURCE}\n'
                           f'* Recipe: {e["build_recipe"]}\n* Error: {msg}\n'
@@ -341,7 +393,7 @@ def refresh(entries, tasks, trivy):
             if task:
                 release(task, f'rebuilt the recipe against a fresh base: {describe(before)} -> '
                               f'{describe(after)}, no better, not deployed. The rest needs '
-                              f'dependency, recipe or upstream work.')
+                              f'dependency, recipe or upstream work.', ref)
             continue
         kept.append({'entry': e, 'name': name, 'task': task, 'old_ref': ref, 'new_ref': new_ref,
                      'old_tag': tag, 'new_tag': tagged, 'before': before, 'after': after,
@@ -359,7 +411,7 @@ def deploy(kept):
                     if k['task']:
                         release(k['task'], f'rebuilt as {k["new_tag"]} ({describe(k["before"])} -> '
                                            f'{describe(k["after"])}) but too late to deploy before 02:00; '
-                                           f'next week\'s refresh will retry')
+                                           f'next week\'s refresh will retry', k['old_ref'])
                 return []
             time.sleep(30)
     sync_clone()
@@ -374,7 +426,7 @@ def deploy(kept):
         run(['docker', 'rmi', push_ref(k['new_ref']), k['new_ref']], check=False)
         if k['task']:
             release(k['task'], f'{k["old_ref"]} changed on main while this run was building; '
-                               f'the rebuild {k["new_tag"]} was not deployed')
+                               f'the rebuild {k["new_tag"]} was not deployed', k['old_ref'])
     if not kept:
         return []
     lines = []
@@ -431,10 +483,10 @@ def main():
 
     tasks = tm_tasks()
     for e in entries:   # claim first, so no agent starts one while this runs
-        for t in tasks:
-            if t['text'].startswith(f'Update {e["patched_image"]}') and t['status'] == 'open':
-                claimed[t['id']] = t
-                tm_update(t, 'started')
+        t = task_for(e['patched_image'], tasks)
+        if t is not None and t['id'] not in claimed:
+            claimed[t['id']] = t
+            tm_update(t, 'started')
     log(f'{len(entries)} patched image(s) to check, {len(claimed)} open task(s) claimed')
 
     kept = refresh(entries, tasks, trivy)
@@ -451,10 +503,10 @@ def main():
             note = (f'rebuilt as {k["new_tag"]} ({describe(k["before"])} -> {describe(k["after"])}), '
                     f'{state}. Fixed: {", ".join(k["fixed"][:15])}')
             if k['after']:
-                release(k['task'], note + '. The residual needs dependency, recipe or upstream work.')
+                release(k['task'], note + '. The residual needs dependency, recipe or upstream work.',
+                        k['old_ref'])
             else:
-                claimed.pop(k['task']['id'], None)
-                tm_update(k['task'], 'closed', note)
+                finish(k['task'], note, k['old_ref'])
     if failed:
         revert(failed)
         for k in failed:
@@ -467,7 +519,8 @@ def main():
                       f'* Log: ~/Library/Logs/patched-refresh/')
             if k['task']:
                 release(k['task'], f'rebuild {k["new_tag"]} did not roll out and was reverted; see the '
-                                   f'"did not roll out" task')
+                                   f'"did not roll out" task', k['old_ref'])
+    settle_groups()
     for task in list(claimed.values()):   # never leave a task §started
         release(task, 'not refreshed this run (see the run log); back to the agents')
     run(['docker', 'image', 'prune', '-f'], check=False)

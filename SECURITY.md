@@ -181,6 +181,7 @@ keep them in step:
 | Task | When | Notes |
 |---|---|---|
 | `Update <image> — N CRITICAL + M HIGH fixable CVEs` | An image has fixable CVEs (OS or library) | One per image, deduped; rewritten when the CVE set changes; closed when clean. A tag bump (upstream or patched-refresh) retitles the same task to the new tag, keeping a §wait task's triage, rather than filing a new one. Own images: library CVEs appear only after 14 days (Dependabot's grace), and the note says the fix belongs in the app repo. Forks: the note says rebuild the fork; `accepted_residual` IDs are left out |
+| `Shared CVE set in N images (<route>) — ...` | Two or more images have the identical fixable CVE set and one fix route: local forks/builds, our app images, or third-party images in the same namespace (one chart) | One task for all of them instead of one each (tm `b2df07a3`); `* Images:` lists them. Open per-image tasks fold into it; §wait or deferred ones stay. Reused when the set shifts; closed when none is flagged. patched-refresh claims it when it lists one of its forks, closes it only if it refreshed every listed image clean |
 | `Replace EOL base of <image>` | The image's OS is end-of-life | EOL distros publish no advisories, so a clean CVE count means nothing |
 | `Upgrade k3s ...` (`#~k3s-upgrade`) | `rancher/*` images have CVEs | One task for all bundled images; human-scheduled |
 | `CVE scanner could not scan N image(s)` (`#~health`) | Any image no pass could read | Tasks for unscanned images are kept open, never closed on missing data |

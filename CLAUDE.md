@@ -400,7 +400,11 @@ Weekly Trivy scan (`monitoring/cve-scanner` CronJob, Monday 03:30 UK time, 1h li
 `tm` task per vulnerable image (OS and library CVEs; our own and forked images are scanned in a
 second `own-scan` pass, since `trivy kubernetes` can't reach the local registry or our arm64-only
 images, and an image no pass can read files a `CVE scanner could not scan` task) (`+cli.claude-code.k8s <cli.cve-scanner`), deduping on creation and
-auto-closing tasks for images no longer flagged. A fork's CVEs that no rebuild can fix (vendored
+auto-closing tasks for images no longer flagged. Images with the identical fixable CVE set and the
+same fix route (local forks/builds, our ghcr app images, or third-party images in the same
+namespace, i.e. one chart) share one `Shared CVE set in N images` task instead (tm `b2df07a3`,
+2026-12-15: the 12-14 scan's 25-task cap was mostly a few base-image CVE sets filed once per image);
+patched-refresh claims and settles those like a fork's own task. A fork's CVEs that no rebuild can fix (vendored
 app deps, upstream Go binaries) are listed as `accepted_residual` on its `trivy/patched-images.yaml`
 entry, with the open task tracking the real fix, and aren't filed until that task closes (SECURITY.md,
 "A fork's lifecycle"). k3s-bundled `rancher/*` images (Traefik,
