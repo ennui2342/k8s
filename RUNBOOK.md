@@ -1244,8 +1244,10 @@ amtool --alertmanager.url=http://localhost:9093 silence expire <id>      # when 
 ### Predbat (battery planner)
 
 `predbat/` runs Predbat (springfall2008/batpred) from the community container
-`nipar44/predbat_addon:<tag>` in the `home-assistant` namespace, plain upstream, pinned, **no Flux
-image automation** (Predbat releases several times a week; bump the tag by hand). Its config of
+`nipar44/predbat_addon:<tag>` in the `home-assistant` namespace, pinned, **no Flux
+image automation** (Predbat releases several times a week; Dependabot moves the tag). Since
+2026-12-15 it runs a local glibc fork, `127.0.0.1:30500/predbat_addon:v9.10.6-patched-20261215`
+(tm `3f2baf39`, `trivy/patched-images.yaml`) until upstream ships the fix. Its config of
 record is `predbat/apps.yaml` in `ennui2342/home-assistant`; copy it into `predbat/apps.yaml` here
 whenever it changes (the `configMapGenerator` hash rolls the pod). It reaches HA in-cluster at
 `http://homeassistant-service.home-assistant.svc:8123` with its own long-lived token (`predbat`),

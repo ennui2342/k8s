@@ -34,9 +34,10 @@ spec:
                     operator: DoesNotExist
       containers:
         - name: predbat
-          # Plain upstream, pinned release. No Flux image automation on purpose: Predbat ships
-          # several releases a week, so upgrades are deliberate (bump this tag by hand).
-          image: nipar44/predbat_addon:v9.10.6
+          # Local fork of upstream v9.10.6 (glibc CVE-2026-136270, tm 3f2baf39; see
+          # trivy/patched-images.yaml). While forked the reconcile scanner owns this line, not
+          # Dependabot; once reverted to plain nipar44/predbat_addon, Dependabot owns it again.
+          image: 127.0.0.1:30500/predbat_addon:v9.10.6-patched-20261215
           imagePullPolicy: IfNotPresent
           ports:
             - name: web

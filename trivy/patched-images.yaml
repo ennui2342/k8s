@@ -157,6 +157,16 @@
       - CVE-2026-118669
       - CVE-2026-49272
 
+- workload: home-assistant/Deployment/predbat
+  strategy: frozen-rebuild
+  patched_image: 127.0.0.1:30500/predbat_addon:v9.10.6-patched-20261215
+  upstream_image: nipar44/predbat_addon:v9.10.6
+  build_recipe: trivy/patched-images/predbat_addon/Dockerfile
+  reason: "Forked 2026-12-15 (cve-scanner tm 3f2baf39). Upstream v9.10.6 (Ubuntu 26.04.1) ships libc6/libc-bin/libc-gconv-modules-extra 2.43-2ubuntu2.7: CVE-2026-136270 (HIGH, glibc AT_SECURE OUTPUT_CHARSET privilege escalation), fixed in 2.43-2ubuntu2.8. v9.10.8 (newest v9) ships the same 2.7; v10.x is a major whose Dependabot PR waits for a human. Recipe: apt-get --only-upgrade dist-upgrade of installed packages, entrypoint/user unchanged. trivy (--ignore-unfixed, HIGH/CRITICAL, arm64): upstream 0 CRITICAL + 1 HIGH, fork 0 + 0. While forked, Dependabot ignores this line (127.0.0.1:30500/*); revert to plain nipar44/predbat_addon once a release ships libc6 >= 2.43-2ubuntu2.8, and Dependabot owns it again from its next run."
+  patched_date: "2026-12-15"
+  critical: 0
+  high: 1
+
 - workload: home-assistant/Deployment/ring-mqtt
   strategy: frozen-rebuild
   patched_image: 127.0.0.1:30500/ring-mqtt:5.9.3-patched-20261214
