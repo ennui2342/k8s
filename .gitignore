@@ -33,3 +33,5 @@ package-lock.json
 
 # local-only values (e.g. DISCORD_HOMELAB_WEBHOOK); never commit, this repo is public
 .env
+
+__pycache__/
