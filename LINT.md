@@ -20,6 +20,14 @@ A finding that isn't captured here doesn't survive past the run that found it �
 
 ## Confirmed rules
 
+**Scan `origin/main`, not whatever the local checkout happens to be.** New rule 2026-12-15. Flux image
+automation, patched-refresh and the agents all push to `main` all day, so a working copy left from
+the morning can be dozens of commits behind. Found live: the checkout was 21 commits behind, so
+mosquitto, two Flux controller forks and isfdb-adapter looked like live images missing from git (an
+apparent GitOps violation) until `git fetch` showed the manifests had already moved. Check method:
+`git fetch && git status -sb` before Phase 1, `git pull --ff-only` if behind, and re-render. Pull
+with `--rebase` again before every commit, since another agent may push mid-run.
+
 **Every CronJob must set `ttlSecondsAfterFinished`.** Confirmed live 2026-07-28: 6 of the 7
 CronJobs in this repo had no `ttlSecondsAfterFinished` (only `syncthing/cronjob.yaml` did), so
 completed Job pods never got cleaned up on their own. This isn't just tidiness —
@@ -102,7 +110,9 @@ Re-checked 2026-11-15: same 20 / 18, no drift. The new `mg-reporting/` (2026-11-
 worker and Postgres containers. Re-checked 2026-12-01 on the *rendered* output of every per-app Kustomization
 (`kubectl kustomize <spec.path>`, which also settles the patch-file caveat above): **19 containers / 17
 manifests**. `system-upgrade-controller` is no longer missing them. The apps added since (`allsky/`,
-`birdbox/`, `predbat/`, `home-energy/`) all set resources. `c6e594d0` still covers the rest.
+`birdbox/`, `predbat/`, `home-energy/`) all set resources. `c6e594d0` still covers the rest. Re-checked 2026-12-15:
+**16 containers / 15 workloads** (`nfs-subdir`, `modpoll`, `webdav`, the `mdns-repeater` container and
+`system-upgrade-controller` are off the list; the `mdns` `setup` initContainer is still on it). Noted on `c6e594d0`.
 
 **No orphaned PVCs** (Bound, but no owning workload *and* no manifest reference anywhere in this
 repo). Audited repo-wide 2026-07-29: every Bound PVC was cross-checked against every manifest in
@@ -125,7 +135,8 @@ CR's own `volumeClaimTemplate` (not a StatefulSet this repo authors directly), s
 actively Bound to a `Running` pod. Before treating a no-owner, no-name-match PVC as orphaned,
 confirm no `Running` pod currently has it mounted (`kubectl get pod -A -o json` cross-referenced
 by volume claim name) — a live mount means "operator-managed", not "orphaned", regardless of what
-grep finds. Re-checked 2026-10-15, 2026-11-01, 2026-11-15 and 2026-12-01: only the two `resiliosync-*` PVCs flagged, `776f5af9` still open.
+grep finds. Re-checked 2026-10-15, 2026-11-01, 2026-11-15, 2026-12-01 and 2026-12-15: only the two `resiliosync-*` PVCs flagged, `776f5af9` still open.
+(`monitoring/trivy-cache-pvc` is unmounted between weekly runs but referenced by `trivy/trivy.yaml`: not orphaned.)
 Grep only `*.yaml` for the name: this file itself names the two PVCs, so a whole-repo grep reports them as referenced.
 
 **Every `imagePullPolicy: Never` entry should have an explicit comment explaining why** it's on
@@ -215,6 +226,9 @@ v0.17.9, which addresses most of the bundled-image CVEs in `c2c2b99f` (noted the
 Re-checked 2026-12-01: still compliant, all four nodes and `k3s-upgrade/plans.yaml` on `v1.36.5+k3s1`. The channels
 are unchanged since 2026-11-15 (`v1.36` → `v1.36.6+k3s1`, `stable` → `v1.37.2+k3s1`), and the patch bump is still
 tracked on `c2c2b99f`.
+Re-checked 2026-12-15: still compliant (all four nodes and both Plans on `v1.36.5+k3s1`). Channels: `v1.36` ->
+`v1.36.7+k3s1`, `stable` -> `v1.37.3+k3s1`. v1.36.7 also bumps CoreDNS, metrics-server and klipper-helm (noted on
+`c2c2b99f`). The CAs still expire 2031-05-25.
 
 **Every app namespace should have an explicit answer on network segmentation, even if the answer
 is "not yet."** New rule 2026-09-15 (Phase 2 research pass). Check method: `git grep -l "kind:
@@ -321,7 +335,8 @@ violation is `mg-reporting/worker-deployment.yaml`'s `mg-reporting-worker` (adde
 worker-only Solid Queue supervisor with no HTTP port, the same shape as `opsimath-worker`, so both should get
 the same exec-style probe. Folded into `cb71bb32` (title and notes updated) rather than a new ticket. When
 adding any new worker-only Deployment, decide on its probe at creation time rather than leaving it for this
-rule to catch. Re-checked 2026-12-01 (rendered Kustomizations): same 17 / 16, no drift. `allsky/`, `birdbox/` and
+rule to catch. Re-checked 2026-12-01 (rendered Kustomizations): same 17 / 16, no drift. Re-checked 2026-12-15: **16 containers / 15
+workloads**; `webdav` dropped off with its v6 move. Noted on `cb71bb32`. `allsky/`, `birdbox/` and
 `predbat/` all set probes, and no exec probe anywhere has `timeoutSeconds` under 5.
 
 **No manifest may use a deprecated API version, and the live apiserver must report no
@@ -423,6 +438,9 @@ all versioned. Re-checked 2026-12-01: still only those three (`f9bd4e02`, `6892f
 registry; every `patched_image` is deployed; every `$imagepolicy` marker has a policy and vice versa.
 2026-12-02: `ring-mqtt` pinned to `5.9.3-patched-20261202` on upstream `5.9.3` (tm `b7ee3bd6`, closes `6892ffca`);
 `mdns-repeater` `latest-patched` and `registry:2` remain.
+Re-checked 2026-12-15: **fully compliant**, no floating tag anywhere (rendered manifests, live pods, HelmRelease
+values). `mdns-repeater` is on `1.20261206.0032` and the registry on `registry:3.1.4`. All 32 `127.0.0.1:30500/`
+images in use returned 200; every `patched_image` is deployed; every `$imagepolicy` marker matches a policy.
 
 The fix for a third-party image is to pin to the version tag whose digest matches what's
 currently running (compare `kubectl get pod … -o jsonpath='{..imageID}'` against the registry's
@@ -480,7 +498,8 @@ certs on restart, but that doesn't update the Mac's copy. Check method: `kubectl
 -enddate`. Ticketed as `tm` task `9da1734f`. Re-checked 2026-11-15: 114 days left, compliant. k3s renewed
 `client-admin.crt` on master to 2027-11-12 at the 2026-11-12 reboot, so the stale Mac copy can be refreshed now
 (noted on `9da1734f`). Re-checked 2026-12-01: 98 days left (expires 2027-03-09), still compliant, but it crosses
-the 60-day line on 2027-01-08. `9da1734f` is still open: refresh the Mac copy before then.
+the 60-day line on 2027-01-08. `9da1734f` is still open: refresh the Mac copy before then. Re-checked 2026-12-15: 84 days left, still compliant;
+`9da1734f` still open, and the 60-day line is 2027-01-08, before the next-but-one audit.
 
 **The k3s cluster CAs must have more than 1 year left.** New rule 2026-11-15 (Phase 2 pass). k3s renews its leaf
 certs automatically, but never the CAs that sign them. Expired CAs take down every node, kubelet and kubeconfig at
@@ -501,7 +520,9 @@ Fixed directly, in the same commit as this rule. Check method: for every
 `127\.0\.0\.1:30500/<name>:<tag>` in both files, require a tracked `*.yaml` containing that exact string *or* a
 `tag: "<tag>"` HelmRelease value. Anything else is stale, unless the surrounding prose is explicitly historical.
 Whoever rebases a fork (usually the upgrade specialist) should grep CLAUDE.md for the old tag in the same
-commit.
+commit. Re-checked 2026-12-15: `freshrss` and `wallabag` were stale again, both from the Monday patched-refresh
+(`ceaba0d`), which rebuilds forks but never touches the docs. Fixed (`b036d65`), and the script fix is ticketed
+(`c2ec456e`). Until that closes, expect this rule to catch every refreshed fork that CLAUDE.md quotes.
 
 **Every CronJob's schedule must respect the nightly schedule (SCHEDULE.md).**
 Check each `spec.schedule` against these, in Europe/London:
@@ -544,6 +565,19 @@ morning (mg-reporting `e1b80a9`), and cve-scanner's run time was now measured. O
 method for the app side: read `production:` in each `~/projects/<app>/config/recurring.yml` and compare it with
 the repo's last commit to that file. A change since the last audit is exactly what goes stale here.
 
+Re-checked 2026-12-15: every live CronJob is in git, and all are in their windows. Three check-method notes:
+- **A retired aswarm pipeline leaves a stale row.** `isfdb-weekly-monitor` was moved to
+  `/Volumes/SSD/pipelines/bak/` on 2026-12-06 but kept its SCHEDULE.md row. Diff the table's aswarm rows
+  against `ls /Volumes/SSD/pipelines/*.yaml`, not only the other way round.
+- **App schedulers grow.** opsimath added `selling_nightly` (03:10) and `new_releases` (04:20). Their run
+  times come from `solid_queue_jobs` in `app_production_queue` on `opsimath-db-0` (user `app`; finished
+  rows are cleared hourly, so only the last night is there).
+- **The Dependabot settings check needs an admin-scoped token.** With the fine-grained `GITHUB_TOKEN` in
+  the env, `vulnerability-alerts` returns 403. Use the keyring login (`env -u GITHUB_TOKEN gh api ...`).
+  Private repos (mg-reporting, home-assistant) report `security_and_analysis: null` even when security
+  updates are on: read `repos/<owner>/<repo>/automated-security-fixes` instead. The weekly no-cache
+  rebuild's cron may be in `ci.yml` (opsimath, mg-reporting), which starts `build.yml` via `workflow_run`.
+
 **Every `image:` line has exactly one update owner (SECURITY.md, "Who updates what").** Check
 every container and initContainer image in every manifest (HelmRelease `values` image overrides
 too):
@@ -567,6 +601,6 @@ answered by pacing rather than a human gate, and nothing checking any of it.
 
 ## Starter items — not yet verified repo-wide
 
-Empty as of 2026-11-15 (unchanged since 2026-09-01; the 2026-11-15 CA-expiry and doc-image-tag rules, like 2026-11-01's, were concrete enough to go straight into Confirmed rules). The next durable finding (from a future audit's research pass, or from
+Empty as of 2026-12-15 (unchanged since 2026-09-01; the 2026-12-15 scan-origin/main rule went straight into Confirmed rules; the 2026-11-15 CA-expiry and doc-image-tag rules, like 2026-11-01's, were concrete enough to go straight into Confirmed rules). The next durable finding (from a future audit's research pass, or from
 any session) seeds this list again. (2026-09-01 audit: the one Phase 2 finding — control-plane
 EOL — was concrete enough to go straight into "Confirmed rules" rather than land here first.)
