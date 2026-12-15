@@ -59,7 +59,7 @@ The one-owner rule, per image line in this repo's manifests and per file in the 
 | What changes | Where it lives | Owner | Never touched by |
 |---|---|---|---|
 | Libraries and base image inside our own images | App repo: `Gemfile.lock`, `requirements*.txt`, `uv.lock`, `package-lock.json`, `Dockerfile` `FROM`, Actions | **App repo's Dependabot** (every app repo since 2026-12-01: alerts, security updates, weekly version updates Tue 11:00 UK). Patch/minor merge themselves once the `test` check on the PR passes, in every repo via the same weekday 10:00–15:00 UK sweep with the built-in token, which then starts the build (2026-12-01; opsimath's earlier GitHub-auto-merge-with-a-token setup was replaced the same day). **Only Dependabot auto-merges:** a PR one project opens on another goes to the owning project's agent to review and merge **Majors are announced in #homelab when their PR opens** and never merge themselves. The lock file must be what the image installs, or the alerts describe nothing (tm's didn't, until 2026-12-01) | anything in this repo |
-| OS packages (apt/apk) inside our own images, and the base image's digest under an unchanged `FROM` tag | App repo: each shipping `Dockerfile` stage runs `apt-get upgrade -y` / `apk upgrade --no-cache` with its installs; `build.yml` | **A weekly scheduled no-cache rebuild** in the app repo's `build.yml` (cron `0 11 * * 3`: Wednesdays 11:00 UTC, inside the weekday 10:00–15:00 UK window, the day after Dependabot), `no-cache` on the `schedule` event so the package layer really re-runs. Tests first, the usual `1.YYYYMMDD.RUN` tag, Flux rolls it out: each app redeploys weekly with the same code. Standard set 2026-12-11 (tm `23b7de0d`); being rolled out per repo, see "What isn't covered yet" | Dependabot (it moves only the `FROM` line) |
+| OS packages (apt/apk) inside our own images, and the base image's digest under an unchanged `FROM` tag | App repo: each shipping `Dockerfile` stage runs `apt-get upgrade -y` / `apk upgrade --no-cache` with its installs; `build.yml` | **A weekly scheduled no-cache rebuild** in the app repo's `build.yml` (cron `0 11 * * 3`: Wednesdays 11:00 UTC, inside the weekday 10:00–15:00 UK window, the day after Dependabot), `no-cache` on the `schedule` event so the package layer really re-runs. Tests first, the usual `1.YYYYMMDD.RUN` tag, Flux rolls it out: each app redeploys weekly with the same code. Standard set 2026-12-11 (tm `23b7de0d`); in place in every CI-built app repo since 2026-12-12 (opsimath and mg-reporting schedule it from `ci.yml`, which starts `build.yml` via `workflow_run`); indi-allsky-web and isfdb-adapter still to come, see "What isn't covered yet" | Dependabot (it moves only the `FROM` line) |
 | Tag of our own image (`ghcr.io/ennui2342/*`) | Manifests here, with a `# {"$imagepolicy": ...}` marker | **Flux image automation** (`flux-system/*-image-automation.yaml`) | Dependabot (ignored in `.github/dependabot.yml`) |
 | Tag of a plain upstream third-party image | Manifests here | **This repo's Dependabot**, for directories listed in `.github/dependabot.yml`; otherwise a human or the `#~upgrade` specialist, until moved | Flux image automation |
 | Fork tag (`127.0.0.1:30500/*`) and its recipe (`trivy/patched-images/<name>/Dockerfile`) | Manifests + `trivy/` | **Reconcile scanner** tasks, worked by the `#~upgrade` specialist | Dependabot (ignored; it can't reach the LAN registry anyway) |
@@ -105,8 +105,8 @@ There are two ways a change reaches the cluster, and they aren't alternatives:
 - **Flux image automation** handles exactly one kind of change: a new image tag for an app that
   already exists. Our CI pushes `1.YYYYMMDD.RUN`, Flux commits the tag bump here and rolls it
   out. This is the default for every app we build.
-- **A `#~deploy` tm task** (the agent-orchestrator's deploy specialist; see the
-  `agent-orchestrator` skill) is how anything else gets here from outside a k8s session: a new
+- **A tm task assigned to the k8s agent** (`+cli.claude-code.k8s`, started by the agent
+  dispatcher in its deploy hours, 06:00–19:00; see the `agent-orchestrator` skill) is how anything else gets here from outside a k8s session: a new
   app, manifest or config changes, secrets, schema-coupled releases. It stays. What it should
   not be is the routine route for image tag bumps.
 
@@ -131,7 +131,7 @@ The night is split so that agents, apps and the battery never collide (SCHEDULE.
 
 | Window | What it's for | Rollouts and restarts |
 |---|---|---|
-| 22:00–02:00 agent maintenance | Unattended upgrade/health specialists (one task per 30-minute tick, 22:00–01:00) | Yes, anything; finished by 02:00. No app job may be scheduled here |
+| 22:00–02:00 agent maintenance | Unattended upgrade/health work (the agent dispatcher starts the k8s agent 22:00–01:10, one task at a time) | Yes, anything; finished by 02:00. No app job may be scheduled here |
 | 02:00–05:00 app jobs (quiet) | Battery cheap charge **and** apps' nightly batch jobs (opsimath 02:30–04:50) | **None**, for any workload |
 | 05:10–05:55 node maintenance | Node reboots | Nothing else starts |
 | 16:00–19:00 peak | Battery peak export | None for HA, Predbat, MQTT, modpoll |
@@ -139,7 +139,7 @@ The night is split so that agents, apps and the battery never collide (SCHEDULE.
 
 How each automated route stays in its lane:
 
-- **Agents**: the orchestrator dispatches upgrade/health only on the 22:00–01:00 ticks; every
+- **Agents**: the agent dispatcher starts upgrade/health work only 22:00–01:10 (since 2026-12-11; the agent-orchestrator before that); every
   specialist checks the clock (Gate W) before a rollout and defers in the app jobs window.
 - **Dependabot auto-merges**, here and in app repos, merge only on weekdays 10:00–15:00 UK (the
   workflow checks the time). Version-update PRs are scheduled inside those hours; a security PR
@@ -201,7 +201,7 @@ filing or posting, for testing changes against a real scan.
 | isfdb-adapter built by hand, so its Dependabot PRs never deploy | `48040ef7` |
 | indi-allsky-web never rebuilt (Pi coupling) | `bd73ad88` |
 | Most third-party image tags still bumped by hand | `da4822f8` |
-| OS packages inside our own images (apt/apk) have no owner: Dependabot moves only the `FROM` line, and a re-run of an app's build reuses the cached package layer while the base digest is unchanged, so a Debian security fix needs a Dockerfile change to land (birdbox's ffmpeg, 2026-12-07). Fix decided 2026-12-11 (`23b7de0d`): the weekly scheduled no-cache rebuild in "Who updates what", one task per app repo | birdbox `544110a2`, home-energy `4552827a`, tm `5696c689`, mg-reporting `7255ca2f`, opsimath `8b90f956`, allsky-meteors `e894e9c4`; indi-allsky-web `bd73ad88`, isfdb-adapter `48040ef7` (both once they build in CI) |
+| OS packages inside indi-allsky-web and isfdb-mirror (apt/apk) still have no owner: Dependabot moves only the `FROM` line, and a cached build doesn't re-run the package layer (birdbox's ffmpeg, 2026-12-07). The weekly scheduled no-cache rebuild in "Who updates what" (`23b7de0d`) is in place for birdbox, home-energy, tm, mg-reporting, opsimath and allsky-meteors (their tasks closed 2026-12-11/12); these two get it once they build in CI | indi-allsky-web `bd73ad88`, isfdb-adapter `48040ef7` |
 | Flux reports an app deployed once applied, even if it then crash-loops (every Kustomization is `wait: false`) | `7c0c5922` |
 
 ## Adding a new app
