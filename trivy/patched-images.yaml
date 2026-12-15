@@ -224,13 +224,14 @@
   accepted_residual:
     tracked_by: 62dc36a1
     accepted: "2026-12-11"
-    reason: "Go modules compiled into grafana/grafana-cli/grafana-server (kin-openapi, thrift, go-jose, tempo, x/*, grpc, stdlib): fixed only in grafana 12+. Scanned trivy 0.77.0 --ignore-unfixed, arm64; OS packages are not accepted."
+    reason: "Go modules compiled into grafana/grafana-cli/grafana-server (kin-openapi, thrift, go-jose, tempo, klauspost/compress, x/*, grpc, stdlib): fixed only in grafana 12+. Scanned trivy 0.77.0 --ignore-unfixed, arm64; OS packages are not accepted. CVE-2026-116591 (klauspost/compress zstd, fix 1.20.2) added 2026-12-15 (tm 638fbc8e): Go dep in the binaries, patched-refresh 2026-12-14 rebuild no better, still no 11.6.x tag after 11.6.16."
     ids:
       - CVE-2026-100349
       - CVE-2026-100352
       - CVE-2026-100354
       - CVE-2026-111943
       - CVE-2026-116587
+      - CVE-2026-116591
       - CVE-2026-21728
       - CVE-2026-28377
       - CVE-2026-33818
