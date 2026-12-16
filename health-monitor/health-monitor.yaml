@@ -101,6 +101,11 @@ data:
     # before closing would not have helped.
     REOPEN_WINDOW = timedelta(hours=24)
 
+    # See the close loop at the end. 25 min, not 30, so cron start jitter
+    # can't stretch "2 consecutive runs" into 3.
+    CLOSE_GRACE = timedelta(minutes=25)
+    RESOLVED_PENDING_RE = re.compile(r'\n\* ResolvedPending: (\S+)[^\n]*')
+
     def get_recently_closed_alert_tasks():
         """Most recently closed bridge task per alert fingerprint, closed within REOPEN_WINDOW."""
         r = subprocess.run(['curl', '-sf', f'{TM_API}/tasks?status=closed'],
@@ -386,17 +391,50 @@ data:
     # never be read as resolution - skip closing entirely until Alertmanager
     # is actually reachable again and can positively confirm what's still
     # firing.
+    #
+    # Close grace period (tm 72f4a770, agreed with Mark 2026-12-16): a task
+    # closes only once its alert has been gone for 2 consecutive runs (~1 h),
+    # so a flap shorter than that never closes and reopens the task, with a
+    # Discord post each way. The first run that finds the alert gone stamps a
+    # "* ResolvedPending: <time>" line on the task (silently); a run at least
+    # CLOSE_GRACE later that still finds it gone closes it and posts once. If
+    # the alert fires again first, the stamp is removed and the task stays as
+    # it was. State lives on the task, since each run is a fresh pod.
     for t in existing_tasks:
         if not alertmanager_reachable:
             break
         if t.get('status') not in CLOSABLE_STATUSES:
             continue
-        m = re.search(r'AlertFingerprint:\s*(\S+)', t.get('text', ''))
-        if not m or m.group(1) in active_fingerprints:
+        text = t.get('text', '')
+        m = re.search(r'AlertFingerprint:\s*(\S+)', text)
+        if not m:
             continue
-        print(f'Closing {t["id"]}: alert {m.group(1)} no longer firing')
-        if update_task(t['id'], set_status(t['text'] + '\n* Resolved: no longer firing in Alertmanager', 'closed')):
-            closed.append(t['text'].split('\n', 1)[0])
+        pending = RESOLVED_PENDING_RE.search(text)
+        if m.group(1) in active_fingerprints:
+            if pending:
+                print(f'Alert {m.group(1)} firing again: cancelling pending close of {t["id"]}')
+                update_task(t['id'], RESOLVED_PENDING_RE.sub('', text))
+            continue
+        now = datetime.now(timezone.utc)
+        if not pending:
+            print(f'Alert {m.group(1)} no longer firing: {t["id"]} closes if still clear next run')
+            update_task(t['id'], text + f'\n* ResolvedPending: {now.strftime("%Y-%m-%dT%H:%M:%SZ")} '
+                                        f'(no longer firing; closes if still clear next run)')
+            continue
+        try:
+            since = datetime.fromisoformat(pending.group(1).replace('Z', '+00:00'))
+        except ValueError:
+            since = now   # unparseable stamp: treat as just set, closes next run
+            update_task(t['id'], RESOLVED_PENDING_RE.sub('', text) +
+                        f'\n* ResolvedPending: {now.strftime("%Y-%m-%dT%H:%M:%SZ")} (no longer firing)')
+        if now - since < CLOSE_GRACE:
+            print(f'Alert {m.group(1)} clear since {pending.group(1)}: {t["id"]} still in grace period')
+            continue
+        print(f'Closing {t["id"]}: alert {m.group(1)} no longer firing since {pending.group(1)}')
+        resolved = (RESOLVED_PENDING_RE.sub('', text) +
+                    f'\n* Resolved: no longer firing in Alertmanager since {pending.group(1)}')
+        if update_task(t['id'], set_status(resolved, 'closed')):
+            closed.append(text.split('\n', 1)[0])
 
     created = []
     if issues:
