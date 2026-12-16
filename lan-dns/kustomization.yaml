@@ -1,0 +1,14 @@
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+namespace: lan-dns
+resources:
+  - namespace.yaml
+  - hosts-secret.yaml
+  - deployment.yaml
+  - service.yaml
+configMapGenerator:
+  # Hashed name, so a config change rolls the pod. The secret isn't hashed: after editing
+  # hosts-secret.yaml, restart the Deployment or bump an annotation (dnsmasq reads it at start).
+  - name: dnsmasq-config
+    files:
+      - dnsmasq.conf
