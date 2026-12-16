@@ -12,6 +12,28 @@
 #
 # Silence while the camera is deliberately off or travelling: see RUNBOOK.md's
 # "All-sky camera log alerts" section.
+#
+# Flapping (tm d1b63243). On 2026-12-16 the Pi's Wi-Fi went bad 06:01-09:50 UTC
+# and its syslog reached Loki in bursts, so the old absent_over_time rules cleared
+# on every burst: tasks closed and reopened, Discord said "resolved", with nothing
+# fixed. Loki's ruler has no keep_firing_for (its RuleDesc proto carries only
+# expr/for/labels/annotations), so the hysteresis is in the expressions:
+#  - AllskyHealthLogMissing is the "Pi off the network" alert. The health line
+#    comes every 6 min (10 an hour, never fewer than 9 in the week before); it
+#    fires once 2 of the last hour's are missing (~6-12 min after the Pi goes
+#    quiet) and clears only after 9 of 10 have arrived (~50 min of steady
+#    reporting). Back-tested on 2026-12-16: one continuous firing, 06:05-10:44.
+#  - Its knock-ons don't fire while it does (an inhibit in the expression, so
+#    nothing fires and then gets muted, which the tm bridge would see as a
+#    resolve): AllskyNoFrames needs the Pi to be reporting health lines,
+#    AllskyUploadsFailing and AllskyTraceback (the NOAA/Celestrak download
+#    tracebacks) need the health line to be steady (>= 9 an hour). The shared
+#    guard is `sum(count_over_time({host="indi-allsky", app="allsky-health"}[1h])) >= 9`.
+#    If the health timer stops while the network is fine, these go quiet too and
+#    AllskyHealthLogMissing says so.
+# Every expression is a sum()/or/and over label-less vectors, so the alert's
+# labels (and its fingerprint, which the tm bridge keys on) stay the same
+# whichever branch matched.
 apiVersion: v1
 kind: ConfigMap
 metadata:
@@ -26,21 +48,29 @@ data:
         interval: 1m
         rules:
           - alert: AllskyNoFrames
-            # One miscDb.addImage() line per frame; frames every 15 s, day and
-            # night (~4/min). Covers camera off USB, capture hung/crashed, Pi down
-            # or off the network.
+            # One miscDb.addImage() line per frame: every 15 s by day (240/h), as
+            # few as ~77/h on long winter-night exposures. Covers camera off USB
+            # and capture hung/crashed, while the Pi itself is up and reporting:
+            # only if a health line arrived in the last 13 min (two 6-min
+            # intervals) and the health line is steady. The Pi down or off the
+            # network is AllskyHealthLogMissing's alone; `for: 5m` keeps a Pi
+            # that has just gone quiet (frames gone 10 min, last health line
+            # still inside 13 min) from firing this first and handing over.
             expr: |
-              absent_over_time({host="indi-allsky", app="indi-allsky"} |= "miscDb.addImage()" [10m])
+              sum(absent_over_time({host="indi-allsky", app="indi-allsky"} |= "miscDb.addImage()" [10m]))
+              and on() sum(count_over_time({host="indi-allsky", app="allsky-health"}[13m])) >= 1
+              and on() sum(count_over_time({host="indi-allsky", app="allsky-health"}[1h])) >= 9
+            for: 5m
             labels:
               severity: warning
               namespace: allsky
             annotations:
-              summary: "All-sky camera: no new frames for 10 min"
+              summary: "All-sky camera: no new frames for 15 min"
               description: >-
-                No miscDb.addImage() line from indi-allsky.local in the last 10 minutes
-                (normally ~4/min). Camera off USB, capture hung or crashed, or the Pi is
-                down / off the network. Expected while the camera is deliberately off or
-                travelling - silence it then.
+                No miscDb.addImage() line from indi-allsky.local for 15 minutes (normally
+                every 15-50 s), while the Pi itself is still reporting. Camera off USB, or
+                capture hung or crashed. (The Pi down or off the network is
+                AllskyHealthLogMissing instead.)
           - alert: AllskyUploadsFailing
             # "Tranfer" is upstream's spelling. Baseline ~5 one-off 503s/timeouts a
             # week; the 2026-11-20 DNS outage ran ~3/min.
@@ -51,6 +81,7 @@ data:
             # old "> 10 in 15m" rule paged on. A real outage still fires in ~20 min.
             expr: |
               sum(count_over_time({host="indi-allsky", app="indi-allsky"} |= "uploader.processUpload()" |~ "Connection failure|Tranfer failure" [5m])) > 3
+              and on() sum(count_over_time({host="indi-allsky", app="allsky-health"}[1h])) >= 9
             for: 15m
             labels:
               severity: warning
@@ -74,8 +105,11 @@ data:
                 The camera Pi's kernel logged "Undervoltage detected" in the last 10 minutes.
                 Check the power supply and wiring.
           - alert: AllskyTraceback
+            # Not while the Pi's link is down: its NOAA/Celestrak downloads then
+            # log tracebacks that arrive in bursts.
             expr: |
               sum(count_over_time({host="indi-allsky"} |= "Traceback" [10m])) > 0
+              and on() sum(count_over_time({host="indi-allsky", app="allsky-health"}[1h])) >= 9
             labels:
               severity: warning
               namespace: allsky
@@ -98,20 +132,25 @@ data:
           # alerted: RTC "SET TIME" at boot (a note in the health check) and
           # undervolt_since_boot (AllskyUndervoltage already catches the kernel line).
           - alert: AllskyHealthLogMissing
-            # Fires alongside AllskyNoFrames when the Pi is down; on its own it means
-            # the health timer stopped.
+            # The Pi down / off the network (or its health timer stopped): see the
+            # flapping note at the top. The absent_over_time branch keeps it firing
+            # once a whole hour has no lines (count_over_time then returns nothing).
             expr: |
-              absent_over_time({host="indi-allsky", app="allsky-health"}[20m])
+              sum(count_over_time({host="indi-allsky", app="allsky-health"}[1h])) < 9
+              or sum(absent_over_time({host="indi-allsky", app="allsky-health"}[1h]))
             labels:
               severity: warning
               namespace: allsky
             annotations:
-              summary: "All-sky camera: health check line missing for 20 min"
+              summary: "All-sky camera: the Pi is off the network or not reporting"
               description: >-
-                No allsky-health line from indi-allsky.local in 20 minutes (normally one
-                every 5 minutes). If frames are also missing, the Pi is down or off the
-                network; otherwise the health timer has stopped and the other health
-                alerts are blind.
+                Two or more of the last hour's allsky-health lines from indi-allsky.local
+                are missing (normally one every 6 minutes). The Pi is down, off the
+                network or on a bad link, or its health timer has stopped. Clears only
+                after about 50 minutes of steady reporting. While it fires, NoFrames,
+                UploadsFailing and Traceback are held back, as they'd only be its
+                knock-ons. Expected while the camera is deliberately off or travelling -
+                silence it then.
           - alert: AllskyRebooted
             # Fires once per boot (first line ~2 min after boot), including
             # deliberate reboots.

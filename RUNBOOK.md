@@ -1212,10 +1212,20 @@ local5 → `indiserver`, local7 → `indi-allsky-web`, local4 → `indi-allsky-u
 Explore: `{host="indi-allsky"}`.
 
 The rules are in `monitoring/loki-rules-allsky.yaml`, a ConfigMap labelled `loki_rule` that the
-Loki chart's sidecar writes into `/rules/fake`. They are `AllskyNoFrames`, `AllskyUploadsFailing`,
-`AllskyUndervoltage` and `AllskyTraceback`, all `severity=warning, namespace=allsky`. The Loki ruler
-sends them to the kube-prometheus-stack Alertmanager, so they reach Discord and health-monitor's
-tm bridge like any other alert. Check they loaded:
+Loki chart's sidecar writes into `/rules/fake`. They include `AllskyNoFrames`, `AllskyUploadsFailing`,
+`AllskyUndervoltage`, `AllskyTraceback` and the Pi health-line rules, all `severity=warning,
+namespace=allsky`. The Loki ruler sends them to the kube-prometheus-stack Alertmanager, so they
+reach Discord and health-monitor's tm bridge like any other alert.
+
+**Pi off the network = `AllskyHealthLogMissing` only** (tm `d1b63243`, after the 2026-12-16 bad
+Wi-Fi morning, when bursty syslog made the old `absent_over_time` rules clear and re-fire on every
+burst). It fires once 2 of the last hour's 10 health lines are missing and clears only after 9 have
+arrived again (~50 min of steady reporting), and while it fires `AllskyNoFrames`,
+`AllskyUploadsFailing` and `AllskyTraceback` are held back in their own expressions (not an
+Alertmanager inhibit: a muted alert looks resolved to the tm bridge). Loki's ruler has no
+`keep_firing_for`, so hysteresis on any Loki rule has to be built into the expression like this;
+keep each expression a `sum()` so its labels and fingerprint don't change between branches.
+Check they loaded:
 `kubectl port-forward -n monitoring svc/loki 3100` and then
 `curl -s localhost:3100/prometheus/api/v1/rules`.
 
@@ -1227,7 +1237,7 @@ python3 -c 'import socket,datetime as d;t=d.datetime.now(d.timezone.utc).isoform
 On Linux the util-linux equivalent is `logger -n 192.168.0.8 -P 30514 -T --rfc5424 --octet-count -H allsky-test -p local6.info hello`.
 
 **Silencing while the camera is off or travelling.** Silence every all-sky alert, or just
-`AllskyNoFrames`, for the trip. Silenced alerts reach neither Discord nor the tm bridge (it queries
+`AllskyHealthLogMissing` (the Pi off the network), for the trip. Silenced alerts reach neither Discord nor the tm bridge (it queries
 `silenced=false`). Either use the Alertmanager UI (`kubectl port-forward -n monitoring
 svc/kube-prometheus-stack-alertmanager 9093`, then http://localhost:9093 → New Silence, matcher
 `namespace="allsky"`), or amtool:
