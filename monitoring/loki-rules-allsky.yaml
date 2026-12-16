@@ -304,9 +304,25 @@ data:
                 indi-allsky normally clears it.
           - alert: AllskyWifiDriverError
             # The Pi runs an AP+client hotspot on its BCM43455; a firmware crash is
-            # the known risk. txcap_blob is a harmless boot-time message. Baseline 0.
+            # the known risk. txcap_blob is a harmless boot-time message.
+            # Every roam/rejoin (wpa_supplicant "Associated with") logs ~10
+            # "set chanspec ... fail, reason -52" plus "get_channel: chanspec
+            # failed", and often stop_ap + WLC_DISASSOC failures: the hotspot holds
+            # the chip's one channel while the client scans (EBADE). Harmless, so
+            # (tm 3b9f8070): chanspec lines never count; stop_ap/WLC_DISASSOC
+            # failures count only with no association in the same 10 min. for: 3m
+            # covers stop_ap landing a minute before the association line (12-10).
+            # Everything else (firmware halt, bus is down, WLC_ timeouts) counts as
+            # before. Replayed over 2026-11-16..12-16: silent (old rule: 9 episodes).
             expr: |
-              sum(count_over_time({host="indi-allsky", app="kernel"} |~ "brcmf" != "txcap_blob" |~ "(?i)error|fail|halt|timeout" [10m])) > 0
+              sum(count_over_time({host="indi-allsky", app="kernel"} |~ "brcmf" != "txcap_blob" != "chanspec" != "stop_ap" != "WLC_DISASSOC" |~ "(?i)error|fail|halt|timeout|bus is down" [10m])) > 0
+              or
+              (
+                sum(count_over_time({host="indi-allsky", app="kernel"} |~ "brcmf_cfg80211_stop_ap|WLC_DISASSOC failed" [10m])) > 0
+                unless on()
+                sum(count_over_time({host="indi-allsky", app="wpa_supplicant"} |= "Associated with" [10m])) > 0
+              )
+            for: 3m
             labels:
               severity: warning
               namespace: allsky
