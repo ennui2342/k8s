@@ -163,6 +163,10 @@ targeting the `traefik` HelmChart k3s manages in `kube-system`) to set
 to reference the `homeassistant-service` Service in the `home-assistant` namespace. Applying this restarts the Traefik pod
 (brief downtime for all ingress hostnames).
 
+It also raises `websecure`'s `readTimeout` to 600s (tm `c6a6df11`, 2026-12-17): Traefik's 60s default
+covers the whole request body, and cut the all-sky Pi's slow video uploads. `web`, `public` and
+`publictls` keep 60s, so a slow large upload must use HTTPS on the LAN/Tailscale side.
+
 The same file defines the internet-facing entry points `public` (:8081) and `publictls` (:8444),
 the only entry points the router forwards to (2026-10-24). `traefik/publictls-alt-service.yaml` exposes
 `publictls` on a second port, :8445 (router 443, for zephyr.ecafe.org), since the router won't take two

@@ -21,6 +21,15 @@ spec:
         asDefault: true
       websecure:
         asDefault: true
+        # Traefik's default readTimeout (60s) covers reading the WHOLE request
+        # body, so it cut the all-sky Pi's ~57 MB video uploads once its Wi-Fi
+        # dropped to ~0.4 MB/s (2026-12-17, tm c6a6df11). Only here: the Pi
+        # uploads over HTTPS on the LAN. Keep the 60s default on the
+        # internet-facing public/publictls, where a long limit makes
+        # slowloris-style connection holding cheap.
+        transport:
+          respondingTimeouts:
+            readTimeout: 600s
       public:
         port: 8081
         exposedPort: 8081
