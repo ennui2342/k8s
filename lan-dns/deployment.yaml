@@ -1,0 +1,84 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: dnsmasq
+  namespace: lan-dns
+spec:
+  # Exactly one: two DHCP servers on one LAN hand out conflicting leases. Recreate so a rollout
+  # never overlaps the old pod with the new one (both would also want the same host ports).
+  replicas: 1
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      app: dnsmasq
+  template:
+    metadata:
+      labels:
+        app: dnsmasq
+    spec:
+      # On the node's own network: DHCP (stage 2) is LAN broadcast. In stage 1 only the DNS port
+      # (1053, unprivileged, avoids the node's resolver on :53) is used, through the Service.
+      hostNetwork: true
+      dnsPolicy: ClusterFirstWithHostNet
+      affinity:
+        nodeAffinity:
+          # Workers only (stricter than the soft preference, like mdns-repeater).
+          requiredDuringSchedulingIgnoredDuringExecution:
+            nodeSelectorTerms:
+              - matchExpressions:
+                  - key: node-role.kubernetes.io/control-plane
+                    operator: DoesNotExist
+      containers:
+        - name: dnsmasq
+          image: 127.0.0.1:30500/dnsmasq:2.93-20261216
+          imagePullPolicy: IfNotPresent
+          ports:
+            - name: dns-udp
+              containerPort: 1053
+              protocol: UDP
+            - name: dns-tcp
+              containerPort: 1053
+              protocol: TCP
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: ["ALL"]
+              # SETUID/SETGID: dnsmasq starts as root and drops to its own user.
+              # NET_BIND_SERVICE/NET_ADMIN/NET_RAW: DHCP on :67 (stage 2), kept from the start
+              # so the cutover is a config change only.
+              add: ["SETUID", "SETGID", "NET_BIND_SERVICE", "NET_ADMIN", "NET_RAW"]
+          readinessProbe:
+            tcpSocket:
+              port: 1053
+            periodSeconds: 10
+          livenessProbe:
+            tcpSocket:
+              port: 1053
+            initialDelaySeconds: 10
+            periodSeconds: 30
+          resources:
+            requests:
+              cpu: 10m
+              memory: 16Mi
+            limits:
+              memory: 64Mi
+          volumeMounts:
+            - name: config
+              mountPath: /etc/dnsmasq.d
+              readOnly: true
+      volumes:
+        - name: config
+          projected:
+            sources:
+              - configMap:
+                  name: dnsmasq-config
+                  items:
+                    - key: dnsmasq.conf
+                      path: base.conf
+              - secret:
+                  name: lan-dns-hosts
+                  items:
+                    - key: hosts.conf
+                      path: hosts.conf

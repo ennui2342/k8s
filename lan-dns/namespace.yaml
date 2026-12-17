@@ -1,0 +1,8 @@
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: lan-dns
+  annotations:
+    # Documented hostNetwork exception (LINT.md): DHCP needs the LAN's broadcast domain, which the
+    # pod network can't give it. Nothing else should run in this namespace.
+    homelab/host-network-reason: "dnsmasq DHCP needs LAN broadcast; see RUNBOOK LAN names and DHCP"
