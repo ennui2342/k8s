@@ -34,10 +34,10 @@ spec:
                     operator: DoesNotExist
       containers:
         - name: predbat
-          # Local fork of upstream v9.10.6 (glibc CVE-2026-136270, tm 3f2baf39; see
-          # trivy/patched-images.yaml). While forked the reconcile scanner owns this line, not
-          # Dependabot; once reverted to plain nipar44/predbat_addon, Dependabot owns it again.
-          image: 127.0.0.1:30500/predbat_addon:v9.10.6-patched-20261215
+          # Plain upstream; this repo's Dependabot moves the tag (.github/dependabot.yml).
+          # The tag sets the runtime (OS, Python deps, /addon/startup.py), not Predbat's own
+          # code: that runs from /config on the PV and moves only by Predbat's in-app updater.
+          image: nipar44/predbat_addon:v10.0.5
           imagePullPolicy: IfNotPresent
           ports:
             - name: web

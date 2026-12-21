@@ -1255,9 +1255,12 @@ amtool --alertmanager.url=http://localhost:9093 silence expire <id>      # when 
 
 `predbat/` runs Predbat (springfall2008/batpred) from the community container
 `nipar44/predbat_addon:<tag>` in the `home-assistant` namespace, pinned, **no Flux
-image automation** (Predbat releases several times a week; Dependabot moves the tag). Since
-2026-12-15 it runs a local glibc fork, `127.0.0.1:30500/predbat_addon:v9.10.6-patched-20261215`
-(tm `3f2baf39`, `trivy/patched-images.yaml`) until upstream ships the fix. Its config of
+image automation** (Predbat releases several times a week; Dependabot moves the tag). A local
+glibc fork (2026-12-15, tm `3f2baf39`) was retired 2026-12-21 for plain v10.0.5 (tm `8b2d8fb0`).
+The tag only sets the runtime (OS, Python deps, `/addon/startup.py`): Predbat's own code runs
+from `/config` on the PV and is moved only by Predbat's in-app updater (HA's `update` entity,
+auto update off), so the app version is the log's `version vX currently running` line, not the
+tag. `run.standalone.sh` copies `/addon/*.py` into `/config` only when they're missing. Its config of
 record is `predbat/apps.yaml` in `ennui2342/home-assistant`; copy it into `predbat/apps.yaml` here
 whenever it changes (the `configMapGenerator` hash rolls the pod). It reaches HA in-cluster at
 `http://homeassistant-service.home-assistant.svc:8123` with its own long-lived token (`predbat`),
@@ -1266,8 +1269,9 @@ held in `predbat/predbat-secret.yaml` (`secrets.yaml` key, Predbat's `!secret` f
 **Mode safety:** deployed 2026-11-25 in Monitor mode (plans, never writes to the inverter). The
 cutover to Control is a manual, watched step (home-assistant `predbat/CUTOVER.md`); HA's
 `flux_mode_controller` automation is the inverter's only writer until then. Don't change
-`select.predbat_mode` or any `switch.predbat_*` from automation. The web UI
-(`predbat.k8s.ecafe.org`, internal only) has no login and can change those settings.
+`select.predbat_mode` or any `switch.predbat_*` from automation. In Control since 2026-11-25
+19:01. The web UI (`predbat.k8s.ecafe.org`, internal only, HTTPS-only) can change those settings;
+its settings pages need the Basic-auth login (`web_password` in `predbat-secrets`).
 
 **Static PV dir:** `/mnt/md0/k8s/predbat-config` was created by hand before first apply
 (`ssh -p 9222 ennui2342@192.168.0.76 'mkdir /mnt/md0/k8s/predbat-config && chmod 777
