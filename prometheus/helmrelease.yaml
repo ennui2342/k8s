@@ -152,13 +152,13 @@ spec:
 
       # Watch all namespaces for ConfigMaps labelled grafana_dashboard: "1"
       sidecar:
-        # Same patched fork Loki's sidecar uses (2.14.3 + apk upgrade, pip removed, 0
-        # findings); plain 2.14.3 has 5 HIGH in pip's vendored libs. Was the
+        # Same patched fork Loki's sidecar uses (2.18.0 + apk upgrade, 0 findings);
+        # plain 2.18.0 has 4 HIGH in Alpine OS packages (busybox, sqlite-libs). Was the
         # kiwigrid 1.30.9 the 70.x grafana subchart needed.
         image:
           registry: "127.0.0.1:30500"
           repository: "k8s-sidecar"
-          tag: "2.14.3-patched-20261215"
+          tag: "2.18.0-patched-20261221"
           pullPolicy: IfNotPresent
         dashboards:
           enabled: true
