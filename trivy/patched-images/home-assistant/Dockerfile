@@ -38,8 +38,27 @@ WORKDIR /src
 RUN go get golang.org/x/crypto@v0.55.0 && go mod tidy \
  && CGO_ENABLED=0 go build -trimpath -ldflags="-s -w -X main.TempioVersion=2026.07.0" -o /tempio
 
+# go2rtc rebuild (2026-12-21, tm c9811e32): the base image's /bin/go2rtc
+# (AlexxIT/go2rtc v1.10.0, Go 1.27.4, golang.org/x/net v0.63.0) carried 6
+# HIGH (CVE-2026-97044/97048/97049/97050/97053 stdlib, CVE-2026-97044 x/net).
+# Same tag v1.10.0 (the version HA 2026.12 pins), built with upstream's own
+# command (CGO_ENABLED=0 go build -ldflags "-s -w" -trimpath) on Go >= 1.27.5,
+# x/net pinned to v0.64.0. go.mod/go.sum are marked assume-unchanged so Go's
+# VCS stamp stays the clean v1.10.0 tag: otherwise go2rtc reports itself as
+# "1.10.0+dev.e220416.dirty" to HA's go2rtc integration, which compares it
+# against the version it pins. Drop this stage once the base image ships a go2rtc
+# built on Go >= 1.27.5 with x/net >= 0.64.0.
+FROM golang:1.27-alpine AS go2rtc
+RUN apk add --no-cache git \
+ && git clone --depth 1 --branch v1.10.0 https://github.com/AlexxIT/go2rtc /src
+WORKDIR /src
+RUN go get golang.org/x/net@v0.64.0 && go mod tidy \
+ && git update-index --assume-unchanged go.mod go.sum \
+ && CGO_ENABLED=0 go build -ldflags "-s -w" -trimpath -o /go2rtc
+
 FROM homeassistant/home-assistant:2026.12.1
 USER root
 COPY --from=tempio /tempio /usr/bin/tempio
+COPY --from=go2rtc /go2rtc /bin/go2rtc
 RUN apk update && apk upgrade --no-cache \
  && python3 -m pip install --no-cache-dir --upgrade "pip==26.3"
