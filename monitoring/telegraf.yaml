@@ -192,9 +192,10 @@ spec:
                     operator: DoesNotExist
       containers:
       - name: telegraf
-        # Local fork of telegraf:1.40.4 + bookworm-security apt upgrade (tm fdda857f,
-        # see trivy/patched-images.yaml). Dated, immutable tag in the local registry.
-        image: 127.0.0.1:30500/telegraf:1.40.4-patched-20261211
+        # Plain upstream, digest-pinned (index digest, Docker Hub rebuild 2026-12-19).
+        # The 1.40.4 apt-upgrade fork was retired 2026-12-21 (tm f38bf9a6): 1.41.0's
+        # Debian layer scans clean, so a rebuild bought nothing.
+        image: telegraf:1.41.0@sha256:ee9a722c3624091e0cd106ebcd3197924d5f54c329f9011c3a392abf96790c6e
         imagePullPolicy: IfNotPresent
         env:
         - name: HOSTNAME
