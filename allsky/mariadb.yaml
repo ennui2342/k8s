@@ -43,7 +43,7 @@ spec:
         - name: mariadb
           # 11.8 LTS: local fork of mariadb:11.8.10 with gosu rebuilt on current Go
           # (trivy/patched-images.yaml, tm a8935961); same image as isfdb/mariadb-statefulset.yaml.
-          image: 127.0.0.1:30500/mariadb:11.8.10-patched-20261212
+          image: 127.0.0.1:30500/mariadb:11.8.10-patched-20261221
           imagePullPolicy: IfNotPresent
           ports:
             - containerPort: 3306

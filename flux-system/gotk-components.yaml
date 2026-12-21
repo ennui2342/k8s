@@ -7354,7 +7354,7 @@ spec:
             resourceFieldRef:
               containerName: manager
               resource: limits.memory
-        image: 127.0.0.1:30500/helm-controller:v1.7.3-patched-20261210
+        image: 127.0.0.1:30500/helm-controller:v1.7.3-patched-20261221
         imagePullPolicy: IfNotPresent
         livenessProbe:
           httpGet:
@@ -7444,7 +7444,7 @@ spec:
             resourceFieldRef:
               containerName: manager
               resource: limits.memory
-        image: 127.0.0.1:30500/image-automation-controller:v1.3.1-patched-20261210
+        image: 127.0.0.1:30500/image-automation-controller:v1.3.1-patched-20261221
         imagePullPolicy: IfNotPresent
         livenessProbe:
           httpGet:
@@ -7533,7 +7533,7 @@ spec:
             resourceFieldRef:
               containerName: manager
               resource: limits.memory
-        image: 127.0.0.1:30500/image-reflector-controller:v1.3.1-patched-20261215
+        image: 127.0.0.1:30500/image-reflector-controller:v1.3.1-patched-20261221
         imagePullPolicy: IfNotPresent
         livenessProbe:
           httpGet:
@@ -7715,7 +7715,7 @@ spec:
             resourceFieldRef:
               containerName: manager
               resource: limits.memory
-        image: 127.0.0.1:30500/notification-controller:v1.10.2-patched-20261215
+        image: 127.0.0.1:30500/notification-controller:v1.10.2-patched-20261221
         imagePullPolicy: IfNotPresent
         livenessProbe:
           httpGet:

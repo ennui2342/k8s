@@ -67,7 +67,7 @@ spec:
         # trivy/patched-images/grafana/Dockerfile.
         registry: "127.0.0.1:30500"
         repository: "grafana"
-        tag: "11.6.16-patched-20261203"
+        tag: "11.6.16-patched-20261221"
         pullPolicy: IfNotPresent
 
       downloadDashboardsImage:

@@ -43,7 +43,7 @@ spec:
       # from the in-cluster registry; tracked in trivy/patched-images.yaml.
       image:
         repository: 127.0.0.1:30500/k8s-operator
-        tag: v1.106.4-patched
+        tag: v1.106.4-patched-20261221
         pullPolicy: IfNotPresent
     proxyConfig:
       # Every operator-created proxy (Ingress, Funnel, Connector) gets the
@@ -68,4 +68,4 @@ spec:
       # is in-cluster.
       image:
         repository: 127.0.0.1:30500/tailscale
-        tag: v1.106.4-patched
+        tag: v1.106.4-patched-20261221

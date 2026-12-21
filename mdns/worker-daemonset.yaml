@@ -38,7 +38,7 @@ spec:
               mountPath: /sys
       containers:
         - name: mdns-repeater
-          image: 127.0.0.1:30500/mdns-repeater:1.20261206.0032
+          image: 127.0.0.1:30500/mdns-repeater:1.20261221.2243
           imagePullPolicy: IfNotPresent
           command: ["/bin/mdns-repeater"]
           args: ["-f", "eth0", "cni0"]

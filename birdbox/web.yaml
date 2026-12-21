@@ -69,7 +69,7 @@ spec:
       containers:
         - name: nginx
           # Same local fork as the allsky-web nginx sidecar (trivy/patched-images.yaml).
-          image: 127.0.0.1:30500/nginx:1.31.10-trixie-patched-20261214
+          image: 127.0.0.1:30500/nginx:1.31.10-trixie-patched-20261221
           imagePullPolicy: IfNotPresent
           ports:
             - containerPort: 80

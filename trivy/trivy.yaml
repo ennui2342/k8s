@@ -1407,7 +1407,7 @@ spec:
           restartPolicy: OnFailure
           initContainers:
           - name: scan
-            image: 127.0.0.1:30500/trivy:0.77.0-patched-20261209
+            image: 127.0.0.1:30500/trivy:0.77.0-patched-20261221
             imagePullPolicy: IfNotPresent
             command:
             - /bin/sh
@@ -1441,7 +1441,7 @@ spec:
             - name: reconcile-scripts
               mountPath: /scripts
           - name: own-scan
-            image: 127.0.0.1:30500/trivy:0.77.0-patched-20261209
+            image: 127.0.0.1:30500/trivy:0.77.0-patched-20261221
             imagePullPolicy: IfNotPresent
             env:
             # Read-only GHCR token, for our private images (mg-reporting).
@@ -1483,7 +1483,7 @@ spec:
             - name: reconcile-scripts
               mountPath: /scripts
           - name: reconcile
-            image: 127.0.0.1:30500/trivy:0.77.0-patched-20261209
+            image: 127.0.0.1:30500/trivy:0.77.0-patched-20261221
             imagePullPolicy: IfNotPresent
             command:
             - /bin/sh
