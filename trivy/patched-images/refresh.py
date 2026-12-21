@@ -249,19 +249,55 @@ def tag_files(tag):
     return [f for f in r.stdout.split() if f]
 
 
-def retag(files, old, new):
-    # Only `image:`/`tag:` values: a comment naming the old tag is history.
+def image_repo(ref):
+    """'127.0.0.1:30500/tailscale:v1' -> 'tailscale' (the path, no registry or tag)."""
+    return ref[len(PULL_REG) + 1:].rsplit(':', 1)[0] if ref.startswith(PULL_REG + '/') \
+        else ref.rsplit(':', 1)[0]
+
+
+def _scan_mapping(lines, i):
+    """`repository:` in line i's mapping: search up until the mapping starts, then down."""
+    indent = len(lines[i]) - len(lines[i].lstrip(' -'))
+    for rng in (range(i - 1, -1, -1), range(i + 1, len(lines))):
+        for j in rng:
+            s = lines[j]
+            if not s.strip() or s.lstrip().startswith('#'):
+                continue
+            ind = len(s) - len(s.lstrip(' -'))
+            if ind < indent:
+                break
+            m = re.match(r'^\s*(?:-\s*)?repository:\s*["\']?([^"\'\s#]+)', s)
+            if ind == indent and m:
+                return m.group(1)
+    return None
+
+
+def retag(files, old, new, repo):
+    # Only `image:`/`tag:` values: a comment naming the old tag is history. Two forks
+    # can share a tag (k8s-operator and tailscale were both v1.106.4-patched in
+    # tailscale/helmrelease.yaml, tm a5376c80), so a value is only this fork's if its
+    # `image:` names the repo, or its Helm `tag:` sits beside a matching `repository:`.
     value = re.compile(r'(?<=[:\s"\'])' + re.escape(old) + r'(?=["\'\s]|$)')
-    key = re.compile(r'^\s*(?:-\s*)?(?:image|tag):')
+    image_key = re.compile(r'^\s*(?:-\s*)?image:')
+    tag_key = re.compile(r'^\s*(?:-\s*)?tag:')
+    in_image = re.compile(r'(?:^|[/\s"\'])' + re.escape(repo) + ':' + re.escape(old) + r'(?=["\'\s]|$)')
     changed = []
     for f in files:
         path = os.path.join(CLONE, f)
         lines = open(path).read().split('\n')
         n = 0
         for i, line in enumerate(lines):
-            if key.match(line):
-                lines[i], k = value.subn(new, line)
-                n += k
+            if image_key.match(line):
+                if not in_image.search(line.split(':', 1)[1]):
+                    continue
+            elif tag_key.match(line):
+                sib = _scan_mapping(lines, i)
+                if sib is not None and sib != repo and not sib.endswith('/' + repo):
+                    continue
+            else:
+                continue
+            lines[i], k = value.subn(new, line)
+            n += k
         if n:
             open(path, 'w').write('\n'.join(lines))
             changed.append(f)
@@ -452,7 +488,7 @@ def deploy(kept):
         if not DRY_RUN:
             docker_push(push_ref(k['new_ref']))
         files = tag_files(k['old_tag'])
-        changed = retag(files, k['old_tag'], k['new_tag'])
+        changed = retag(files, k['old_tag'], k['new_tag'], image_repo(k['old_ref']))
         if not changed:
             raise RuntimeError(f'no manifest references {k["old_tag"]} for {k["name"]}')
         note = f'{TODAY}: rebuilt by patched-refresh, {describe(k["before"])} -> {describe(k["after"])}'
@@ -476,7 +512,7 @@ def deploy(kept):
 def revert(failed):
     sync_clone()
     for k in failed:
-        retag(k['files'], k['new_tag'], k['old_tag'])
+        retag(k['files'], k['new_tag'], k['old_tag'], image_repo(k['old_ref']))
         retag_docs(k['new_ref'], k['old_ref'])
         update_entry(k['new_ref'], k['old_ref'],
                      f'{TODAY}: refresh to {k["new_tag"]} did not roll out, reverted')
