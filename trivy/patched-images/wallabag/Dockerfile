@@ -25,10 +25,20 @@
 # view/edit, search, password change/reset pages, EPUB/PDF/CSV/JSON export returned
 # byte-identical pages; new-entry works; no new errors.
 #
+#   3. /usr/bin/envsubst (a8m/envsubst v1.4.3, used by the entrypoint) recompiled on the
+#      current golang:1.27-alpine: upstream's copy is frozen at whatever Go its image was
+#      built with (go1.27.4 on 2.6.19, 5 HIGH stdlib CVEs fixed in 1.27.5; tm 32f67156).
+#      Same module version and flags (CGO_ENABLED=0, -ldflags "-s -w"); floating Go base
+#      on purpose, so the weekly refresh picks up Go patch releases.
+#
 # Revert to plain upstream once wallabag ships a release past these (2.7.x stable);
 # see trivy/patched-images.yaml.
+FROM golang:1.27-alpine AS envsubst
+RUN CGO_ENABLED=0 go install -ldflags="-s -w" github.com/a8m/envsubst/cmd/envsubst@v1.4.3
+
 FROM wallabag/wallabag:2.6.19
 RUN apk upgrade --no-cache
+COPY --from=envsubst /go/bin/envsubst /usr/bin/envsubst
 WORKDIR /var/www/wallabag
 RUN export COMPOSER_ALLOW_SUPERUSER=1 \
  && composer update symfony/http-client symfony/cache --no-dev --no-scripts --no-interaction --prefer-dist -o \
