@@ -29,10 +29,11 @@ spec:
                     operator: DoesNotExist
       containers:
       - name: syncthing
-        # Plain upstream LinuxServer build (Alpine 3.24.4). The local fork
-        # (127.0.0.1:30500/syncthing:*-patched) was retired 2026-12-15 (tm f8fe0d53):
-        # v2.2.0-ls240 scans 0 CRITICAL + 0 HIGH, OS and syncthing binary.
-        image: lscr.io/linuxserver/syncthing:v2.2.0-ls240
+        # Frozen-rebuild fork of lscr.io/linuxserver/syncthing:v2.2.0-ls241
+        # (Alpine 3.24.4): apk-upgraded (busybox) and the syncthing v2.2.0 binary
+        # rebuilt with golang.org/x/net v0.64.0. Reinstated 2026-12-22 (tm c38c2dc0).
+        # See trivy/patched-images.yaml + trivy/patched-images/syncthing/.
+        image: 127.0.0.1:30500/syncthing:2.2.0-ls241-patched-20261222
         imagePullPolicy: IfNotPresent
         env:
         - name: TZ

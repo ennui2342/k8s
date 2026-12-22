@@ -293,6 +293,16 @@
   auto_refreshed: "2026-12-21: rebuilt by patched-refresh, 0 CRITICAL + 1 HIGH -> 0 CRITICAL + 0 HIGH"
   critical: 0
   high: 0
+- workload: default/Deployment/syncthing
+  strategy: frozen-rebuild
+  patched_image: 127.0.0.1:30500/syncthing:2.2.0-ls241-patched-20261222
+  upstream_image: lscr.io/linuxserver/syncthing:v2.2.0-ls241
+  build_recipe: trivy/patched-images/syncthing/Dockerfile
+  reason: "Reinstated 2026-12-22 (cve-scanner tm c38c2dc0; the earlier fork was retired 2026-12-15, tm f8fe0d53). Plain v2.2.0-ls240 drifted to 8 HIGH (busybox CVE-2026-124747/38754; Go 1.27.4 stdlib + golang.org/x/net v0.62.0 in the syncthing binary: CVE-2026-97044/97047/97048/97049/97050/97053). LinuxServer's newest v2.2.0-ls241 (2026-12-19) is on Go 1.27.5 but still has busybox 1.37.0-r32 and x/net v0.62.0 (3 HIGH); v2.2.0 is the newest syncthing release (v2.2.1 only an rc). Recipe: golang:1.27-alpine stage rebuilds the v2.2.0 tag the LinuxServer way (CGO_ENABLED=0 build.go -no-upgrade; same modernc-sqlite/noupgrade tags) with x/net pinned to v0.64.0, copied over /usr/bin/syncthing, plus apk -U upgrade. Scans (trivy, arm64, --ignore-unfixed) 0 CRITICAL + 0 HIGH. Drop the Go stage once a syncthing release ships x/net >= 0.64.0; revert once a plain -lsNNN tag scans clean."
+  patched_date: "2026-12-22"
+  critical: 0
+  high: 0
+
 - workload: tailscale/Deployment/operator
   strategy: frozen-rebuild
   patched_image: 127.0.0.1:30500/k8s-operator:v1.106.4-patched-20261221-2
