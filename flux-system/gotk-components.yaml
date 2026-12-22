@@ -7533,7 +7533,7 @@ spec:
             resourceFieldRef:
               containerName: manager
               resource: limits.memory
-        image: 127.0.0.1:30500/image-reflector-controller:v1.3.1-patched-20261221
+        image: 127.0.0.1:30500/image-reflector-controller:v1.3.1-patched-20261222
         imagePullPolicy: IfNotPresent
         livenessProbe:
           httpGet:
