@@ -233,7 +233,7 @@
   accepted_residual:
     tracked_by: 62dc36a1
     accepted: "2026-12-11"
-    reason: "Go modules compiled into grafana/grafana-cli/grafana-server (kin-openapi, thrift, go-jose, tempo, klauspost/compress, x/*, grpc, stdlib): fixed only in grafana 12+. Scanned trivy 0.77.0 --ignore-unfixed, arm64; OS packages are not accepted. CVE-2026-116591 (klauspost/compress zstd, fix 1.20.2) added 2026-12-15 (tm 638fbc8e): Go dep in the binaries, patched-refresh 2026-12-14 rebuild no better, still no 11.6.x tag after 11.6.16."
+    reason: "Go modules compiled into grafana/grafana-cli/grafana-server (kin-openapi, thrift, go-jose, tempo, klauspost/compress, x/*, grpc, stdlib): fixed only in grafana 12+. Scanned trivy 0.77.0 --ignore-unfixed, arm64; OS packages are not accepted. CVE-2026-116591 (klauspost/compress zstd, fix 1.20.2) added 2026-12-15 (tm 638fbc8e): Go dep in the binaries, patched-refresh 2026-12-14 rebuild no better, still no 11.6.x tag after 11.6.16. CVE-2026-97044/97048/97049/97053 (Go stdlib 1.26.4 in all three binaries, fix 1.26.12/1.27.5; 97044 also golang.org/x/net v0.55.0, fix 0.64.0) added 2026-12-22 (tm 479361e9): patched-refresh 2026-12-21 cleared the busybox ones, these need a grafana built on a newer Go, and Docker Hub still has nothing after 11.6.16 (checked 2026-12-22)."
     ids:
       - CVE-2026-100349
       - CVE-2026-100352
@@ -268,6 +268,10 @@
       - CVE-2026-84445
       - CVE-2026-9029
       - CVE-2026-97031
+      - CVE-2026-97044
+      - CVE-2026-97048
+      - CVE-2026-97049
+      - CVE-2026-97053
       - GHSA-hrxh-6v49-42gf
       - GHSA-r277-6w6q-xmqw
 - workload: opsimath/StatefulSet/opsimath-db
