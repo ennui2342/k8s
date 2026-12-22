@@ -48,7 +48,14 @@ spec:
       # (KSM v2.21.0 by default, so the v2.21.0 image pin was dropped), grafana
       # subchart 14.8 -> 14.9; rendered output with these values unchanged
       # apart from version labels.
-      version: "94.7.x"
+      # 94.7.x -> 96.9.x on 2026-12-22 (tm 17aea337, cve-scanner): operator
+      # v0.95.2 -> v0.96.0 (clears 6 HIGH Go CVEs), Prometheus 3.16 -> 3.17.
+      # UPGRADE.md 95 (grafana subchart 15: sidecars reload via the chart's
+      # sidecar-reload.py SCRIPT hook instead of REQ_USERNAME/PASSWORD; none
+      # overridden here, and our patched k8s-sidecar has `requests`) and 96
+      # (alertmanager image defaults to -distroless; we pull upstream quay.io,
+      # no mirror) reviewed; rendered diff otherwise rules/RBAC only.
+      version: "96.9.x"
       sourceRef:
         kind: HelmRepository
         name: prometheus-community
