@@ -1158,8 +1158,8 @@ together, never one alone.
 (`indi-allsky-meteors` was added 2026-11-23 for the `allsky-meteors` CronJob, below.)
 
 **allsky-meteors** (`allsky/meteors-cronjob.yaml`, tm a2316080): meteor scorer, image
-`ghcr.io/ennui2342/allsky-meteors:<tag>` (public repo `ennui2342/allsky-meteors`, CI-built, no Flux
-image automation, bump the tag by hand). Every 10 min it scores the frames added since the last pass,
+`ghcr.io/ennui2342/allsky-meteors:<tag>` (public repo `ennui2342/allsky-meteors`, CI-built, tag
+moved by Flux image automation, `flux-system/allsky-meteors-image-automation.yaml`). Every 10 min it scores the frames added since the last pass,
 read-only on the DB (`image`/`tle_data` SELECTs, as the app user `indi_allsky_own`) and the images PVC,
 and writes sqlite + crops to the `allsky-meteors` PVC (`/data`). Its config (`meteors.json`, incl. the
 site location, and `detect_mask.png`) is the `allsky-meteors-config` configMapGenerator from
