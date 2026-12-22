@@ -23,8 +23,9 @@ with one CVE set, tm b2df07a3) is claimed the same way and settled once: closed
 if every image it lists was refreshed clean, otherwise reopened with a line each. A
 failed build, a failed rollout or a crash files its own task. Never silent.
 
-Runs from the aswarm pipeline /Volumes/SSD/pipelines/patched-refresh.yaml in a
-dedicated clone, never a working checkout. Env:
+Runs from the aswarm pipeline /Volumes/SSD/pipelines/patched-refresh.yaml, through
+~/projects/agents/patched-refresh/run (agents PIPELINES.md), in a dedicated clone,
+never a working checkout. Env:
   DRY_RUN=1   build and scan, but push, commit and touch tm nothing
   ONLY=a,b    only these image names (e.g. ONLY=postgres,nginx)
   NO_WAIT=1   don't wait for 22:00 before committing (manual runs, daytime only
@@ -169,7 +170,7 @@ def discord(message):
                 '-o', 'jsonpath={.data.address}'], check=False).stdout
     if hook:
         hook = run(['base64', '-d'], input=hook).stdout.strip()
-    else:   # same cache claude-guarded-run.sh keeps, for when kubectl can't answer
+    else:   # the cache agents/lib/pipeline.py keeps, for when kubectl can't answer
         cache = os.path.expanduser('~/.config/aswarm-guard/discord-webhook')
         hook = open(cache).read().strip() if os.path.exists(cache) else ''
     if DRY_RUN or not hook:

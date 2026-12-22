@@ -1864,7 +1864,10 @@ Dockerfile yourself so it doesn't fall off this tracking going forward.
 #### Weekly refresh (`patched-refresh`)
 
 Every Monday at 21:50 the aswarm pipeline `/Volumes/SSD/pipelines/patched-refresh.yaml` runs
-`trivy/patched-images/refresh.py` from its own clone of main (`~/Library/Caches/patched-refresh/k8s`).
+`trivy/patched-images/refresh.py` from its own clone of main (`~/Library/Caches/patched-refresh/k8s`),
+through the entrypoint `~/projects/agents/patched-refresh/run` (since 2026-12-22; the pattern every
+Mac-side pipeline follows is the agents repo's `PIPELINES.md`). Log: `~/Library/Logs/patched-refresh/`.
+A run that ends without refresh.py's own report files a `PipelineRunCheck: patched-refresh` task.
 For each `frozen-rebuild` entry with a `build_recipe` it scans the deployed tag on the Mac with the
 cve-scanner's own trivy image, rebuilds the recipe (`--pull --no-cache`, arm64), keeps the rebuild
 only if it has fewer fixable CRITICAL/HIGH, and from 22:00 pushes it, retags the `image:`/`tag:`
