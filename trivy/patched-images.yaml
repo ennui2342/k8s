@@ -339,6 +339,16 @@
   critical: 0
   high: 4
 
+- workload: monitoring/DaemonSet/kube-prometheus-stack-prometheus-node-exporter
+  strategy: frozen-rebuild
+  patched_image: 127.0.0.1:30500/node-exporter:v1.13.1-distroless-patched-20261222
+  upstream_image: quay.io/prometheus/node-exporter:v1.13.1-distroless
+  build_recipe: trivy/patched-images/node-exporter/Dockerfile
+  reason: "Forked 2026-12-22 (cve-scanner tm 91b50a09). Upstream v1.13.1-distroless (the newest node-exporter release, quay checked 2026-12-22, and still the image kube-prometheus-stack 96.9.1 ships) has /bin/node_exporter built on Go 1.27.4 with golang.org/x/net below 0.64.0: 6 HIGH (CVE-2026-97044/97047/97048/97049/97050/97053; stdlib fix 1.27.5, x/net fix 0.64.0); the distroless debian 13.7 layer is clean. Recipe: a golang:1.27-alpine stage rebuilds the same v1.13.1 tag with upstream's promu flags (CGO_ENABLED=0, -extldflags -static, prometheus/common version stamps 1.13.1 / revision 0192dd89) on Go 1.27.5 with x/net pinned to v0.64.0, copied over /bin/node_exporter in the upstream image (entrypoint, uid 65532, port 9100 unchanged); `--version` reports 1.13.1. trivy 0.77.0 (--ignore-unfixed --severity CRITICAL,HIGH, arm64): upstream 0 CRITICAL + 5 HIGH unique (gobinary), fork 0 + 0. The chart's image.distroless is set false in prometheus/helmrelease.yaml because the tag already names the variant. Revert to plain upstream once a node-exporter release ships Go >= 1.27.5 / x/net >= 0.64.0 (and the chart pin can go)."
+  patched_date: "2026-12-22"
+  critical: 0
+  high: 6
+
 - workload: monitoring/CronJob/cve-scanner
   strategy: frozen-rebuild
   patched_image: 127.0.0.1:30500/trivy:0.77.0-patched-20261221-2

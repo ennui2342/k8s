@@ -396,6 +396,15 @@ spec:
     # --- node-exporter ---
     # Must run on all nodes including master to collect control-plane metrics
     prometheus-node-exporter:
+      # Local fork (tm 91b50a09): upstream v1.13.1 rebuilt on Go 1.27.5 / x/net 0.64.0,
+      # see trivy/patched-images.yaml. `distroless: false` because the chart would
+      # otherwise append "-distroless" to the tag, which already names the variant.
+      image:
+        registry: "127.0.0.1:30500"
+        repository: "node-exporter"
+        tag: "v1.13.1-distroless-patched-20261222"
+        distroless: false
+        pullPolicy: IfNotPresent
       tolerations:
         - key: node-role.kubernetes.io/control-plane
           operator: Exists
