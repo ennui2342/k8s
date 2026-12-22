@@ -280,7 +280,14 @@ data:
             sys.exit(1)
         try:
             data = json.loads(r.stdout)
-            return data if isinstance(data, list) else data['tasks']
+            tasks = data if isinstance(data, list) else data['tasks']
+            # Deferring a task can put its due date first ('^2026-12-22T22:00:00Z
+            # Update ...'). Every title match below is anchored at the start, so
+            # move the date to the end of the line, or a deferred task is never
+            # matched, closed or deduped (tm 80f415b8).
+            for t in tasks:
+                t['text'] = re.sub(r'^(\^\S+)[ \t]+([^\n]+)', r'\2 \1', t.get('text') or '')
+            return tasks
         except Exception as e:
             print(f'Could not parse task list from tm: {e}', file=sys.stderr)
             sys.exit(1)

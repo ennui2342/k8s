@@ -246,7 +246,8 @@ data:
     # Same rule as the Alertmanager bridge below: only when we actually got data.
     # kubectl_json() returns {} on failure, which must never read as "nothing is
     # failing" and close every open Flux task.
-    FLUX_TASK_RE = re.compile(r'^((?:kustomization|helmrelease)/\S+?)(?::| in )')
+    # A deferred task can start with its due date (^2026-...).
+    FLUX_TASK_RE = re.compile(r'^(?:\^\S+ )?((?:kustomization|helmrelease)/\S+?)(?::| in )')
     if flux_queries_ok:
         for t in existing_tasks:
             if t.get('status') not in CLOSABLE_STATUSES:
