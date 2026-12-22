@@ -18,7 +18,7 @@
 # Build (arm64 nodes):
 #   docker buildx build --platform linux/arm64 --load \
 #     -t 192.168.0.8:30500/mdns-repeater:<tag> trivy/patched-images/mdns-repeater/
-FROM alpine:3.25.0 AS builder
+FROM alpine:3.25.1 AS builder
 ARG MDNS_REPEATER_COMMIT=20cad86ef59647195c295ebdfb9afb18604ae19c
 ADD --checksum=sha256:234083171b5dd4038743a4010baa5b3ab05d990aa3319347953ef8fc85fb44b1 \
     https://raw.githubusercontent.com/monstrenyatko/docker-mdns-repeater/${MDNS_REPEATER_COMMIT}/mdns-repeater.c \
@@ -27,8 +27,10 @@ RUN apk add --no-cache build-base && \
     gcc -O2 -Wall -o /bin/mdns-repeater /src/mdns-repeater.c \
       -DMDNS_REPEATER_VERSION=\"${MDNS_REPEATER_COMMIT}\"
 
-FROM alpine:3.25.0
-RUN apk upgrade --no-cache
+FROM alpine:3.25.1
+# iptables is for the DaemonSet's `setup` initContainer, which runs this same image
+# (2026-12-22, tm c048f4f0; it was stock alpine with a runtime `apk add iptables`).
+RUN apk upgrade --no-cache && apk add --no-cache iptables
 COPY --from=builder /bin/mdns-repeater /bin/mdns-repeater
 LABEL org.opencontainers.image.source=https://github.com/monstrenyatko/docker-mdns-repeater \
       org.opencontainers.image.revision=20cad86ef59647195c295ebdfb9afb18604ae19c \

@@ -135,12 +135,11 @@
 
 - workload: default/DaemonSet/mdns-repeater-worker
   strategy: frozen-rebuild
-  patched_image: 127.0.0.1:30500/mdns-repeater:1.20261221.2243
+  patched_image: 127.0.0.1:30500/mdns-repeater:1.20261222.2345
   upstream_image: monstrenyatko/mdns-repeater:latest
   build_recipe: trivy/patched-images/mdns-repeater/Dockerfile
-  reason: "Rebuilt from source 2026-12-06 (tm 05dee637, cve-scanner EOSL): upstream monstrenyatko/mdns-repeater:latest is still Alpine 3.15.0 (EOL, trivy EOSL), its source repo monstrenyatko/docker-mdns-repeater has had no commit since 20cad86 (2020-12-23) and the image no push since 2023-07-01, so no upstream fix will ever come. Now a multi-stage build that compiles the same mdns-repeater.c at 20cad86 (checksum-pinned, the version the old binary reported) on alpine:3.25.0 + apk upgrade; upstream's run.sh/su-exec wrapper and setcap dropped (the DaemonSet runs /bin/mdns-repeater directly, privileged). aquasec/trivy:latest scan of the new image, arm64: 0 CRITICAL + 0 HIGH, alpine 3.25.0 supported. Versioned tag replaces the floating latest-patched (tm f9bd4e02). Previous: 2026-06-13 apk upgrade on the Alpine 3.15 backport branch resolved 5 CRITICAL + 24 HIGH."
-  patched_date: "2026-12-21"
-  auto_refreshed: "2026-12-21: rebuilt by patched-refresh, 0 CRITICAL + 1 HIGH -> 0 CRITICAL + 0 HIGH"
+  reason: "2026-12-22 (tm c048f4f0): base alpine 3.25.1, iptables added so the DaemonSet's setup initContainer uses this image instead of stock alpine:3.25.0 + runtime apk add (CVE-2026-124747 busybox). Rebuilt from source 2026-12-06 (tm 05dee637, cve-scanner EOSL): upstream monstrenyatko/mdns-repeater:latest is still Alpine 3.15.0 (EOL, trivy EOSL), its source repo monstrenyatko/docker-mdns-repeater has had no commit since 20cad86 (2020-12-23) and the image no push since 2023-07-01, so no upstream fix will ever come. Now a multi-stage build that compiles the same mdns-repeater.c at 20cad86 (checksum-pinned, the version the old binary reported) on alpine:3.25.0 + apk upgrade; upstream's run.sh/su-exec wrapper and setcap dropped (the DaemonSet runs /bin/mdns-repeater directly, privileged). aquasec/trivy:latest scan of the new image, arm64: 0 CRITICAL + 0 HIGH, alpine 3.25.0 supported. Versioned tag replaces the floating latest-patched (tm f9bd4e02). Previous: 2026-06-13 apk upgrade on the Alpine 3.15 backport branch resolved 5 CRITICAL + 24 HIGH."
+  patched_date: "2026-12-22"
   critical: 5
   high: 24
 
