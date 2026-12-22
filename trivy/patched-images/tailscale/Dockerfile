@@ -52,6 +52,36 @@
 # Drop this fork once a tailscale/tailscale release ships busybox >=
 # 1.37.0-r21 and openssl >= 3.5.10-r0 (reconcile-scanner tracks this against
 # `upstream_image` in trivy/patched-images.yaml).
+# Go rebuild (2026-12-21, tm be8145d1): every Tailscale binary in the
+# v1.106.4 image (and in v1.106.6, the newest release on 2026-12-21) is built
+# on Go 1.27.4 with golang.org/x/net v0.62.0, which trivy flags HIGH
+# (CVE-2026-97044/97048/97049/97050/97053, stdlib fix 1.27.5, x/net fix
+# 0.64.0). Same source commit as the upstream image (e0edbdac, `tailscale
+# version` "1.106.4-1-te0edbdac6"), upstream's own ldflags and gotags from
+# build_docker.sh, on stock Go >= 1.27.5 with x/net pinned to v0.64.0. Stock
+# Go rather than Tailscale's toolchain fork, so tailscaleGoGitHash is empty;
+# Tailscale supports stock Go builds. The v1.106.4 tag is fetched and
+# go.mod/go.sum are assume-unchanged so Go's VCS stamp matches upstream's
+# (module v1.106.5-0.20261204045104-e0edbdac684d, vcs.modified=false): a
+# v0.0.0 pseudo-version makes trivy flag CVE-2022-41924 on tailscale.com,
+# and a dirty tree shows as "-dirty" in `tailscale version`. Drop this stage once an upstream
+# release is built on Go >= 1.27.5 with x/net >= 0.64.0.
+FROM golang:1.27-alpine AS build
+ARG TS_COMMIT=e0edbdac684db5bf476e8a6021d3bc8b17737a93
+ARG TS_LDFLAGS="-X tailscale.com/version.longStamp=1.106.4-1-te0edbdac6 -X tailscale.com/version.shortStamp=1.106.4 -X tailscale.com/version.gitCommitStamp=e0edbdac684db5bf476e8a6021d3bc8b17737a93"
+RUN apk add --no-cache git \
+ && git init -q /src && cd /src \
+ && git remote add origin https://github.com/tailscale/tailscale \
+ && git fetch -q --depth 2 origin "$TS_COMMIT" \
+ && git fetch -q --depth 1 origin tag v1.106.4 \
+ && git checkout -q "$TS_COMMIT"
+WORKDIR /src
+ENV CGO_ENABLED=0 GOTOOLCHAIN=local
+RUN go get golang.org/x/net@v0.64.0 && go mod tidy \
+ && git update-index --assume-unchanged go.mod go.sum \
+ && go build -trimpath -tags ts_kube,ts_package_container -ldflags "$TS_LDFLAGS" -o /out/ ./cmd/containerboot ./cmd/tailscale ./cmd/tailscaled
+
 FROM tailscale/tailscale:v1.106.4
 USER root
+COPY --from=build /out/containerboot /out/tailscale /out/tailscaled /usr/local/bin/
 RUN apk update && apk upgrade --no-cache

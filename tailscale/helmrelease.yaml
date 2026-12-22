@@ -43,7 +43,7 @@ spec:
       # from the in-cluster registry; tracked in trivy/patched-images.yaml.
       image:
         repository: 127.0.0.1:30500/k8s-operator
-        tag: v1.106.4-patched-20261221
+        tag: v1.106.4-patched-20261221-2
         pullPolicy: IfNotPresent
     proxyConfig:
       # Every operator-created proxy (Ingress, Funnel, Connector) gets the
@@ -59,6 +59,8 @@ spec:
       # 3.5.10-r0, zlib 1.4-r0) takes it to 0 findings — see
       # trivy/patched-images.yaml's entry for the full breakdown and
       # trivy/patched-images/tailscale/Dockerfile for the changelog review.
+      # Since 2026-12-21 (tm be8145d1) the recipe also rebuilds the Go
+      # binaries on Go 1.27.5 / x/net 0.64.0 (upstream ships Go 1.27.4).
       # Served from the in-cluster registry;
       # tracked in trivy/patched-images.yaml. Revert to the plain chart image
       # once upstream ships a release with busybox >= 1.37.0-r21 and openssl
@@ -68,4 +70,4 @@ spec:
       # is in-cluster.
       image:
         repository: 127.0.0.1:30500/tailscale
-        tag: v1.106.4-patched-20261221
+        tag: v1.106.4-patched-20261221-2
