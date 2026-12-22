@@ -23,7 +23,7 @@ spec:
                     operator: DoesNotExist
       containers:
         - name: api
-          image: ghcr.io/ennui2342/tm-api:1.20261216.67 # {"$imagepolicy": "flux-system:tm-api"}
+          image: ghcr.io/ennui2342/tm-api:1.20261222.68 # {"$imagepolicy": "flux-system:tm-api"}
           ports:
             - containerPort: 8081
           env:
