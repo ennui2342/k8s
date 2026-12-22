@@ -123,6 +123,8 @@ exempt. Nothing else is scattered through the night.
 - **Merges that deploy follow the schedule too.** A Dependabot auto-merge builds and rolls out,
   so it only merges on weekdays 10:00–15:00 UK, here and in every app repo. The workflow checks
   the time.
+- **Never rely on GitHub Actions' `schedule:` for a time.** It ran our workflows hours late, or not at all (tm `86ee76bc`). Give the workflow a `workflow_dispatch` trigger and start it
+  from the Mac's github-schedule pipeline.
 
 ## The batch schedule
 
@@ -152,8 +154,8 @@ run time where there's no limit.
 | 04:30 | home-energy-monitor (CronJob) | `home-energy/cronjob.yaml` | 15 min | (was 06:15) |
 | **05:10–05:55** | **node maintenance window: reboots, if pending** | `node-provisioning/` timers | | |
 | ~06:00–07:00 | apt-daily-upgrade (node timer) | stock Ubuntu, every node | | Jittered. A kernel it installs reboots in the next night's slot |
-| weekdays 10:30, 12:30, 14:30 UTC | Dependabot auto-merge sweep (GitHub Actions) | each app repo's `.github/workflows/dependabot.yml` | | **Daytime by design:** merges deploy; the workflow merges only on weekdays 10:00–15:00 UK (the UTC cron is GitHub's only option). GitHub runs it unreliably: tm `5342d2e2` |
-| Wed 11:00 UTC | weekly patch rebuild of our own images (GitHub Actions) | each app repo's `.github/workflows/build.yml` (`schedule`, no-cache; opsimath and mg-reporting schedule `ci.yml`, which starts the build) | | **Daytime by design:** each rebuild deploys (Flux image automation), so it sits in the weekday 10:00–15:00 UK window, the day after Tuesday's Dependabot run. In every CI-built app repo since 2026-12-12 (SECURITY.md, tm `23b7de0d`); indi-allsky-web and isfdb-adapter once they build in CI |
+| weekdays 10:35, 12:35, 14:35 | github-schedule (aswarm): Dependabot auto-merge sweeps | `/Volumes/SSD/pipelines/github-schedule.yaml` (`~/projects/agents/github-schedule/run`) starts each app repo's `.github/workflows/dependabot.yml` | 10 min | **Daytime by design:** merges deploy; the workflow merges only on weekdays 10:00–15:00 UK. Started from the Mac because GitHub ran the workflow's own cron (10:30, 12:30, 14:30 UTC, kept as a backup) hours late, almost always outside those hours (tm `86ee76bc`). **Not live until agents PR 8 is merged and its YAML installed** (tm `d1928dd6`) |
+| Wed 12:35 (retry 14:35) | github-schedule (aswarm): weekly patch rebuild of our own images | the same pipeline starts each app repo's `build.yml` with `patch_rebuild` (no-cache); in opsimath and mg-reporting, `ci.yml`, whose success starts the build | 10 min to start them | **Daytime by design:** each rebuild deploys (Flux image automation), so it sits in the weekday 10:00–15:00 UK window, the day after Tuesday's Dependabot run. A repo still on the old GitHub `schedule` (Wed 11:00 UTC, about 9 h late on 2026-12-16) moves over when its PR merges: tm `d1dd75e5`, `1a16673b`, `25721005`, `b9865628`, `3691df77`, `21a647dd`. indi-allsky-web and isfdb-adapter join once they build in CI |
 | 12:00 | allsky-expire (CronJob) | `allsky/expire-cronjob.yaml` | none | **Daytime by design:** the camera uploads all night, so night is when the images volume is busiest |
 | Sun 17:00 | light-cambridge-new-releases (aswarm) | `/Volumes/SSD/pipelines/light-cambridge-new-releases.yaml` | | **Daytime by design:** posts the week's new releases at The Light Cinema to Discord, timed to be read. (Doesn't touch the cluster) |
 | **16:00–19:00** | **peak: battery path protected** | | | |
@@ -179,3 +181,5 @@ run time where there's no limit.
 - **2026-12-15** (fleet audit): the isfdb-weekly-monitor aswarm pipeline (04:00) was retired
   on 2026-12-06 (its YAML is in `/Volumes/SSD/pipelines/bak/`), so its row went. opsimath's
   selling nightly (03:10) and new releases (04:20) jobs, added since the last audit, were added.
+- **2026-12-22**: the Dependabot sweeps and weekly patch rebuilds are to be started by the Mac's
+  github-schedule pipeline instead of GitHub's scheduler, which ran them hours late (tm `86ee76bc`).
