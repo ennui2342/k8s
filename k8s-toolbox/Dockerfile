@@ -18,7 +18,7 @@
 # k3s version bumps (to keep kubectl in sync) or when the weekly CVE scan flags
 # this image — it gets scanned like any other cluster-wide image, no special
 # handling needed.
-FROM alpine/k8s:1.36.7
+FROM alpine/k8s:1.36.8
 
 # `apk update && apk upgrade` pulls current packages from alpine's rolling edge
 # repos (this base image is NOT pinned to a fixed snapshot — see /etc/apk/repositories
@@ -53,19 +53,11 @@ RUN rm -rf /usr/bin/eksctl /usr/bin/aws-iam-authenticator /usr/bin/kubeseal \
     sed -i 's|^export PATH=.*krew.*$||' /root/.bashrc 2>/dev/null; \
     true
 
-# Overlay a newer upstream kubectl when alpine/k8s lags a kubectl patch release
-# (2026-12-10, tm 8d839115: alpine/k8s 1.36.7's kubectl vendors golang.org/x/net
-# v0.56.0 + x/text v0.39.0, 4 HIGH; upstream kubectl v1.36.8 has x/net v0.62.0 +
-# x/text v0.43.0, no alpine/k8s 1.36.8 tag yet). Checksum-verified against
-# dl.k8s.io. Once alpine/k8s catches up, set KUBECTL_VERSION to the base's own
-# version (or drop this block) and bump the FROM instead.
-ARG KUBECTL_VERSION=v1.36.8
-ARG TARGETARCH
-RUN cd /tmp && \
-    curl -fsSLo kubectl "https://dl.k8s.io/release/${KUBECTL_VERSION}/bin/linux/${TARGETARCH:-arm64}/kubectl" && \
-    curl -fsSLo kubectl.sha256 "https://dl.k8s.io/release/${KUBECTL_VERSION}/bin/linux/${TARGETARCH:-arm64}/kubectl.sha256" && \
-    echo "$(cat kubectl.sha256)  kubectl" | sha256sum -c - && \
-    install -m 0755 kubectl /usr/bin/kubectl && rm -f kubectl kubectl.sha256 && \
-    kubectl version --client | grep -q "${KUBECTL_VERSION}" && \
-    python3 -c 'import yaml, json, urllib.request' && \
+# Sanity check: the build fails if a strip or upgrade above broke a tool the
+# consumers use. kubectl is the base's own (upstream's dl.k8s.io build). If
+# alpine/k8s ever lags a kubectl patch release that fixes a CVE, overlay the
+# checksum-verified upstream binary here, as 1.36.8-20261210 did (tm 8d839115,
+# dropped in tm c2e114b4 once alpine/k8s 1.36.8 was out).
+RUN kubectl version --client && \
+    python3 -c 'import yaml, json, urllib.request, sqlite3' && \
     ssh -V && curl --version >/dev/null && jq --version

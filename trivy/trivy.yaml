@@ -1437,7 +1437,7 @@ spec:
             - name: cache
               mountPath: /root/.cache/trivy
           - name: list-images
-            image: 127.0.0.1:30500/k8s-toolbox:1.36.8-20261210
+            image: 127.0.0.1:30500/k8s-toolbox:1.36.8-20261222
             imagePullPolicy: IfNotPresent
             command:
             - python3
@@ -1506,7 +1506,7 @@ spec:
               mountPath: /scripts
           containers:
           - name: notify
-            image: 127.0.0.1:30500/k8s-toolbox:1.36.8-20261210
+            image: 127.0.0.1:30500/k8s-toolbox:1.36.8-20261222
             imagePullPolicy: IfNotPresent
             env:
             - name: DISCORD_WEBHOOK
