@@ -78,31 +78,15 @@ spec:
         pullPolicy: IfNotPresent
 
       downloadDashboardsImage:
-        # curlimages/curl:8.20.0/8.21.0 (Alpine 3.24.1) carried HIGH CVEs
-        # (c-ares CVE-2026-33630, openssl CVE-2026-45447, libssh2
-        # CVE-2026-55199/CVE-2026-55200/CVE-2026-7598) that needed a local
-        # apk-upgrade patched fork (see git history / trivy/patched-images.yaml
-        # prior to 2026-09-12). Plain upstream curlimages/curl:8.22.0 now
-        # scans at 0 CRITICAL + 0 HIGH — resolves the remaining c-ares gap
-        # upstream, so the fork was dropped and this reverted to the plain
-        # image. 2026-10-26 (tm 26a7e093): 8.22.0 picked up 2 HIGH (brotli
-        # CVE-2026-111497, libssh2 CVE-2026-58050); upstream 8.23.0 fixes
-        # libssh2 but not brotli, so re-forked as 8.23.0-patched (same-base
-        # apk upgrade). 2026-11-04 (reconcile-scanner tm 9999f207): upstream
-        # re-published 8.23.0 on Alpine 3.24.3 with brotli-libs 1.2.1-r0 —
-        # scans 0 CRITICAL + 0 HIGH, so the fork was dropped again and this
-        # reverted to the plain image (see git history for the old recipe).
-        # 2026-11-18 (tm ce5b697e): 8.23.0 (still newest upstream) picked up
-        # 16 HIGH in krb5/krb5-libs 1.22.2-r1 (fix 1.22.3-r0, already in the
-        # Alpine 3.24 repos) — re-forked as a same-base apk upgrade, dated
-        # tag. 2026-12-14 (reconcile-scanner tm 0b38cf0b): upstream 8.24.0
-        # (Alpine 3.25.0) scans 0 CRITICAL + 0 HIGH, so the fork was dropped
-        # and this moved to the plain image (see git history for the recipe).
-        # 8.24.0 drops NTLM, the OpenSSL CN fallback and local crypto; none
-        # affects download_dashboards.sh's plain `curl -skf` HTTPS GET.
-        registry: "docker.io"
-        repository: "curlimages/curl"
-        tag: "8.24.0"
+        # The same grafana fork as `image` above, not curlimages/curl: this init
+        # container only runs download_dashboards.sh (sh, curl, sed), which the
+        # grafana image already has. curlimages/curl kept picking up fixable
+        # Alpine CVEs (krb5, busybox, libssh2, brotli) and was forked and
+        # un-forked three times (tm b1297329, 2026-12-22; see git log). Keep
+        # this tag equal to `image.tag`; patched-refresh bumps both together.
+        registry: "127.0.0.1:30500"
+        repository: "grafana"
+        tag: "11.6.16-patched-20261221"
         pullPolicy: IfNotPresent
 
       admin:

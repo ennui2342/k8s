@@ -32,6 +32,8 @@
 # musl 1.2.6-r3, zlib 1.4-r0. Residual is now 1 CRITICAL + 32 HIGH, all Go
 # deps in the grafana binaries (see patched-images.yaml); grafana 12+ is tm
 # 62dc36a1.
+# Also the chart's downloadDashboardsImage since 2026-12-22 (tm b1297329): its
+# init container needs sh, curl and sed from this image, so keep curl in it.
 FROM grafana/grafana:11.6.16
 USER root
 RUN apk update && apk upgrade --no-cache
