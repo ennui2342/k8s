@@ -349,6 +349,16 @@
   critical: 0
   high: 6
 
+- workload: "monitoring/DaemonSet/pod-logs, monitoring/Deployment/syslog-receiver"
+  strategy: frozen-rebuild
+  patched_image: 127.0.0.1:30500/alloy:v1.23.0-patched-20261222
+  upstream_image: docker.io/grafana/alloy:v1.23.0
+  build_recipe: trivy/patched-images/alloy/Dockerfile
+  reason: "Forked 2026-12-22 (cve-scanner tm b07ee4ab). Upstream v1.23.0 (2026-12-14, the newest Alloy release, checked 2026-12-22) has 3 fixable HIGH: CVE-2026-150246 (Ubuntu 24.04 login/passwd, fixed 1:4.13+dfsg1-4ubuntu3.4) and CVE-2026-97044/97047 (golang.org/x/net v0.63.0 in /bin/alloy, fixed 0.64.0); its Go, 1.27.5, is current. Recipe: rebuild the same v1.23.0 tag the way upstream's Dockerfile does (same build image and tags, `make alloy`, embedded UI, committed collector code) with x/net v0.64.0 in the root and collector modules (that also moves x/crypto v0.59.0 -> v0.60.0, nothing else; upstream main already has x/net 0.64.0), copied over /bin/alloy in the upstream image, plus apt-get upgrade. `--version` reports v1.23.0, revision 79c9f9a, same tags as upstream; both live configs pass `alloy validate`. trivy 0.77.0 (--ignore-unfixed --severity CRITICAL,HIGH, arm64, DB 2026-12-22): fork 0 + 0. The build is heavy (Mac Docker VM, 8 GB): see the Dockerfile's memory note. Revert to plain upstream once an Alloy release ships x/net >= 0.64.0 and the shadow fix."
+  patched_date: "2026-12-22"
+  critical: 0
+  high: 3
+
 - workload: monitoring/CronJob/cve-scanner
   strategy: frozen-rebuild
   patched_image: 127.0.0.1:30500/trivy:0.77.0-patched-20261221-2

@@ -9,8 +9,8 @@
 # the pod/service CIDRs). No Ingress, no public entry point.
 #
 # Alloy rather than promtail's syslog target: promtail is EOL (retired here
-# 2026-12-12 for monitoring/pod-logs.yaml), Alloy is its replacement and ships
-# upstream CVE fixes, so this is a plain pinned upstream tag, no local fork.
+# 2026-12-12 for monitoring/pod-logs.yaml), Alloy is its maintained replacement.
+# Runs the same local fork of the upstream tag as pod-logs (trivy/patched-images/alloy).
 #
 # Labels (low-cardinality by design): job="syslog", host (syslog HOSTNAME),
 # facility, severity, app. app is mapped from facility for the indi-allsky
@@ -125,7 +125,8 @@ spec:
                     operator: DoesNotExist
       containers:
         - name: alloy
-          image: docker.io/grafana/alloy:v1.23.0
+          # Local fork: x/net 0.64.0 + OS upgrades, see trivy/patched-images.yaml (tm b07ee4ab)
+          image: 127.0.0.1:30500/alloy:v1.23.0-patched-20261222
           imagePullPolicy: IfNotPresent
           args:
             - run

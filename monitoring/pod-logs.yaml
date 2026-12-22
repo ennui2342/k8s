@@ -2,7 +2,7 @@
 # the EOL promtail HelmRelease (promtail's last image, 3.6.11, carries 41 HIGH
 # Go CVEs in its binary that no rebuild of ours could clear). Alloy is
 # promtail's maintained replacement, already used by monitoring/syslog-receiver;
-# a plain pinned upstream tag, no local fork.
+# both run the same local fork of the upstream tag (trivy/patched-images/alloy).
 #
 # Label parity with promtail: the relabel rules below are a 1:1 port of the
 # promtail chart 6.17.1 `kubernetes-pods` scrape config, so streams keep the
@@ -196,7 +196,8 @@ spec:
                     operator: DoesNotExist
       containers:
         - name: alloy
-          image: docker.io/grafana/alloy:v1.23.0
+          # Local fork: x/net 0.64.0 + OS upgrades, see trivy/patched-images.yaml (tm b07ee4ab)
+          image: 127.0.0.1:30500/alloy:v1.23.0-patched-20261222
           imagePullPolicy: IfNotPresent
           args:
             - run
