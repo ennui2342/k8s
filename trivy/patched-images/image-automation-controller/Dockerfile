@@ -14,6 +14,10 @@
 #   2. runtime: the upstream v1.3.1 image itself (ca-certificates, USER 65534,
 #      ENTRYPOINT), `apk upgrade`d, with the rebuilt binary copied over
 #      /usr/local/bin/image-automation-controller.
+#
+# Rebuilt 2026-12-22 (tm db106c1b, cve-scanner): x/net pin moved to v0.64.0
+# (CVE-2026-97044/97047, fix 0.64.0) on Go 1.27.5 (GOTOOLCHAIN=local), plus a
+# fresh apk upgrade (busybox r35). Same change as the kustomize-controller fork.
 ARG SRC_REF=v1.3.1
 
 FROM --platform=$BUILDPLATFORM docker.io/library/golang:1.27-alpine AS build
@@ -24,7 +28,8 @@ RUN apk add --no-cache git
 RUN git clone --depth 1 --branch ${SRC_REF} \
       https://github.com/fluxcd/image-automation-controller.git /workspace
 WORKDIR /workspace
-RUN go get golang.org/x/net@v0.62.0 && go mod tidy
+ENV GOTOOLCHAIN=local
+RUN go get golang.org/x/net@v0.64.0 && go mod tidy
 RUN CGO_ENABLED=0 GOOS=${TARGETOS} GOARCH=${TARGETARCH} \
       go build -trimpath -a -o /out/image-automation-controller main.go
 
