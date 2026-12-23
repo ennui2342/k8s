@@ -11,7 +11,7 @@
 # /network, /drives, /focus, /manual_gpio, /generate, /processing, darks/mask/
 # lag/adu, /support, /youtube/*, /ajax/* except two read-only GETs, any POST)
 # matches no router and gets Traefik's 404. The allowlist is the public,
-# no-login views of indi_allsky/flask/views.py at upstream 56910616 (the same
+# no-login views of indi_allsky/flask/views.py at upstream 9cbc74e2 (the same
 # commit as ghcr.io/ennui2342/indi-allsky-web); re-check it when that image's
 # upstream commit moves. Unauthenticated views also need
 # INDIALLSKY_FLASK_AUTH_ALL_VIEWS=false (configmap.yaml).

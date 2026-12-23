@@ -1190,6 +1190,9 @@ kubectl exec -n allsky deploy/allsky-web -c gunicorn -- bash -c 'cd /home/allsky
   ./misc/usertool.py setadmin -u syncuser &&
   ./misc/usertool.py genapikey -u syncuser'
 ```
+`setadmin` is required, not a convenience: since upstream `9cbc74e2` (image `1.20261223.11`) the server
+refuses uploads from a user that isn't active, staff or admin, and holding an API key, and a non-admin
+also needs the camera's UUID in `sync_camera_uuids`, which no tool sets.
 `genapikey` replaces the previous key, so it can also be used to rotate the key. Run
 `./misc/usertool.py list` the same way to see the users.
 

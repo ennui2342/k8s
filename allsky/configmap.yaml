@@ -1,5 +1,5 @@
 # Non-secret env for gunicorn, the expire CronJob and MariaDB (upstream
-# docker/env_template at indi-allsky 56910616). Secrets (DB passwords, Flask
+# docker/env_template at indi-allsky 9cbc74e2). Secrets (DB passwords, Flask
 # SECRET_KEY/PASSWORD_KEY, first web user's password) are in
 # allsky-secret.yaml. TZ is baked into the image (Europe/London).
 apiVersion: v1
@@ -26,7 +26,7 @@ data:
   # gunicorn: trust X-Forwarded-* from the nginx sidecar (upstream default).
   FORWARDED_ALLOW_IPS: "*"
 ---
-# nginx sidecar config: upstream docker/nginx.local.conf at 56910616, but
+# nginx sidecar config: upstream docker/nginx.local.conf at 9cbc74e2, but
 # plain HTTP on :80 (Traefik terminates TLS, so the :8443 redirect and ssl
 # lines are gone), gunicorn on localhost, and no /indi-allsky/static block
 # (that folder only exists in the gunicorn image; Flask's blueprint serves
