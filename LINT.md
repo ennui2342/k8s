@@ -295,7 +295,7 @@ scan only sees what the repo authors. Check live too (`kubectl get pod -A -o jso
 `hostNetwork` and `securityContext.privileged`). Live, the other exceptions are chart- and
 operator-generated: `tailscale/ts-k8s-connector-*` (privileged), the kube-prometheus-stack
 node-exporter (`hostNetwork`), and the k3s-upgrade Plan Jobs (privileged by design, see CLAUDE.md). All
-expected; `mdns/worker-daemonset.yaml` is still the only repo-authored one.
+expected; `mdns/worker-daemonset.yaml` is still the only repo-authored one. **Second exception added 2026-12-16:** `lan-dns/deployment.yaml` (`hostNetwork`, not privileged: drops ALL capabilities and adds back SETUID/SETGID/NET_BIND_SERVICE/NET_ADMIN/NET_RAW), in its own `lan-dns` namespace, because DHCP needs the LAN's broadcast domain. Documented in its namespace annotation and RUNBOOK "LAN names and DHCP".
 
 **Every container in a Deployment/StatefulSet/DaemonSet should set a `readinessProbe` and/or
 `livenessProbe`.** Audited repo-wide 2026-08-15 (Phase 2 research pass, new rule this run): 17 of

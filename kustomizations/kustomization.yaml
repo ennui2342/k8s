@@ -13,6 +13,7 @@ resources:
   - home-energy.yaml
   - isfdb.yaml
   - k3s-upgrade.yaml
+  - lan-dns.yaml
   - linkding.yaml
   - mg-reporting.yaml
   - mdns.yaml

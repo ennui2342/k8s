@@ -184,6 +184,98 @@ challenge). Expiry alerting is tm `d3cc0940`.
 
 ---
 
+## LAN names and DHCP (lan.ecafe.org)
+
+Names for physical LAN devices, so config says `nas.lan.ecafe.org` rather than `192.168.0.76`,
+and (stage 2) DHCP reservations kept in git instead of the Archer's web UI. Started 2026-12-16
+after an audit found ~a dozen devices' IPs hardcoded across ~/projects, plus four naming schemes
+in use at once (`*.k8s.ecafe.org`, `*.ts.net`, `.local`, bare IPs).
+
+**The naming scheme this converges on:**
+
+| Name | For | Notes |
+|------|-----|-------|
+| `<service>.k8s.ecafe.org` | Anything behind Traefik | Unchanged. Public wildcard at the registrar |
+| `<device>.lan.ecafe.org` | Physical devices | Private: answered only by the cluster, never published |
+| bare IPs | NFS PVs, node/k3s config, the allsky hotspot | Things that must work before, or without, cluster DNS |
+| `.local` | Typing convenience only | Never written into config (pods can't resolve mDNS) |
+| `*.ts.net` | Trusted HTTPS and Funnel | Kept deliberately: trusted services stay behind Tailscale |
+
+**Decisions (with Mark, 2026-12-16), so they aren't re-litigated:**
+- Not public DNS records at the registrar (reg123/GoDaddy): manual edits, publishes the LAN
+  layout, and makes the house depend on the internet for local names.
+- Not a public NS delegation of `lan.ecafe.org` to the cluster: public resolvers can't reach a
+  private nameserver, and it would still publish a pointer to the LAN.
+- No DNS-01 wildcard cert for `*.k8s.ecafe.org`: Mark prefers that trusted services need
+  Tailscale. So the `ts.net` ingresses stay.
+- The router stays the LAN's DNS server. The cluster is never the house's resolver, so a cluster
+  outage can't take the internet down, least of all in the battery windows.
+- The device list is a SOPS secret (`lan-dns/hosts-secret.yaml`) because this repo is public.
+
+**How it fits together:** dnsmasq (`lan-dns/`, one replica, `hostNetwork` on a worker, DNS on
+:1053) answers `lan.ecafe.org` from the encrypted list and never forwards anything. CoreDNS
+forwards `lan.ecafe.org` to it through a fixed ClusterIP, `10.43.0.53`
+(`coredns/coredns-custom.yaml`, `lan-ecafe.server`). Then:
+- pods: nothing to do;
+- Tailscale clients (Mac, phone): Split DNS entry `lan.ecafe.org` -> `10.43.0.10`, next to the
+  existing `k8s.ecafe.org` one (Tailscale admin console, DNS tab; not in this repo);
+- nodes: `node-provisioning/lan-ecafe-resolved.conf` (systemd-resolved per-domain routing);
+- other LAN Linux boxes (Pis): stage 3.
+
+If dnsmasq is down, only `*.lan.ecafe.org` fails; everything else resolves as before.
+
+### Adding or changing a device
+
+`sops lan-dns/hosts-secret.yaml`, add a `host-record=<name>.lan.ecafe.org,<ip>` line (and, after
+stage 2, a `dhcp-host=<mac>,<name>,<ip>` line), commit, then restart the Deployment
+(`kubectl -n lan-dns rollout restart deploy/dnsmasq`: dnsmasq reads its config only at start).
+Never copy a decrypted file over the repo path (`sops set` or `sops <file>` only).
+
+### Stage 1: names (DNS only)
+
+1. Build and push the image: `lan-dns/image/Dockerfile` (header has the command; tag
+   `<dnsmasq version>-<YYYYMMDD>`).
+2. Merge. Flux creates `lan-dns` and updates `coredns-custom`. The kubelet syncs the mounted
+   ConfigMap within a minute or two and CoreDNS's `reload` should pick it up; if
+   `lan.ecafe.org` still doesn't resolve after ~3 minutes, `kubectl -n kube-system rollout
+   restart deploy/coredns` (a new `*.server` file is the case to watch).
+3. Check from a pod: `kubectl run -it --rm dnstest --image=alpine:3.25.0 --restart=Never --
+   nslookup nas.lan.ecafe.org`, and that `grafana.k8s.ecafe.org`, `epigone.ecafe.org`,
+   `zephyr.ecafe.org` still return Traefik's ClusterIP (the same commit replaced their
+   hardcoded `10.43.225.80` with a rewrite to the traefik Service).
+4. Mark: add the Tailscale Split DNS entry; check `nslookup nas.lan.ecafe.org` on the Mac and phone.
+5. Install the resolver file on each node (header of the file).
+
+### Stage 2: DHCP (the cutover)
+
+A watched step with Mark, outside the 16:00-19:00 peak and the 02:00-05:55 windows; never an
+unattended agent. Before it:
+- Make the EW11 (`modbus`) static on the device itself, so Predbat's inverter path never
+  depends on DHCP. Nodes and the NAS already are.
+- Export the Archer's DHCP settings (range, gateway, DNS, lease time) and its reservation table;
+  fill in `dhcp-range`/`dhcp-option` in `lan-dns/dnsmasq.conf` and the `dhcp-host` lines in the
+  secret (MACs read from ARP on 2026-12-16 are there, commented; check each against the Archer).
+- Check the Vodafone router (`.1`) isn't also serving DHCP.
+- Add a static Retain PV for the lease file (`/mnt/md0/k8s/lan-dns`, create the NAS directory
+  first) mounted at `/var/lib/dnsmasq`, so a restart remembers who has which address.
+- 24 h leases: a cluster outage of a few hours, or the nightly node reboots, go unnoticed by
+  devices already on the network; only a device joining during the outage misses out.
+
+Cutover: Archer DHCP off and the dnsmasq DHCP lines merged in the same sitting (two DHCP servers
+at once hand out conflicting leases). Watch `kubectl -n lan-dns logs deploy/dnsmasq -f` for
+DHCPACKs as devices renew. **Rollback:** turn the Archer's DHCP back on and revert the commit;
+its reservation table is still there.
+
+### Stage 3: LAN clients and moving config over
+
+- To let off-cluster Linux boxes use these names, expose the cluster DNS on the LAN (e.g. a
+  LoadBalancer Service on :53 to CoreDNS, which servicelb puts on every node IP) and install the
+  resolver file there, pointing at a node IP. The router stays their main DNS.
+- Move config from IPs and `.local` to names, project by project: modpoll (`modbus`), the allsky
+  nginx proxy (`weatherstation`), telegraf SNMP and the NAS monitors (`nas`), then frigate,
+  allsky tools and weewx (other projects: PRs to their repos). Not NFS PVs: `nfs.server` is
+  immutable, and kubelet mounts with the node's resolver before cluster DNS may be up.
+
 ## Phase 0 — Provisioning a New Node (OS + first boot)
 
 Covers getting a fresh Pi from bare SD card to "SSH-reachable with
