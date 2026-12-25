@@ -1296,7 +1296,7 @@ No database is needed, as `perform_now` only logs:
 kubectl create namespace rails-alert-test
 IMG=$(kubectl get deploy -n opsimath opsimath-worker -o jsonpath='{.spec.template.spec.containers[0].image}')
 kubectl run failing-job -n rails-alert-test --restart=Never --image="$IMG" --command -- bundle exec ruby -e '
-require "logger"; require "active_job"; require "solid_queue"
+require "rails/all"; require "solid_queue"
 ActiveJob::Base.logger = ActiveSupport::TaggedLogging.new(Logger.new($stdout))
 ActiveJob::Base.queue_adapter = :solid_queue
 class DeliberateTestFailureJob < ActiveJob::Base; def perform = raise(ArgumentError, "deliberate"); end
