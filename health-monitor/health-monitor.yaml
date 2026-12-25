@@ -41,6 +41,7 @@ data:
 
     TM_API = 'http://api.tm.svc.cluster.local:8081'
     ALERTMANAGER_API = 'http://kube-prometheus-stack-alertmanager.monitoring.svc:9093/api/v2'
+    LOKI_RULES_API = 'http://loki.monitoring.svc:3100/prometheus/api/v1/rules'
     DISCORD_WEBHOOK = os.environ.get('DISCORD_WEBHOOK', '')
 
     STATUS_TOKEN_RE = re.compile(r'\s*§\S+')
@@ -106,8 +107,35 @@ data:
     CLOSE_GRACE = timedelta(minutes=25)
     RESOLVED_PENDING_RE = re.compile(r'\n\* ResolvedPending: (\S+)[^\n]*')
 
+    # Alerts routed to an app's own agent (tm e0c2bfce). A rule with a `tm_agent`
+    # annotation gets its task filed to that agent instead of the k8s one, and
+    # the task carries OWNER_CLOSES: only its owner closes it. Those alerts
+    # report an event (a job failed), so they stop firing on their own an hour
+    # later whether or not anything was fixed, and auto-closing would lose the
+    # task before anyone had looked. The other side of that: the owner may close
+    # it while the alert is still clearing, so it's left closed for the rule's
+    # `tm_recheck_hours`, unless the alert cleared and fired again since.
+    DEFAULT_AGENT = 'cli.claude-code.k8s'
+    AGENT_RE = re.compile(r'^cli\.claude-code\.[a-z0-9-]+$')
+    OWNER_CLOSES = 'OwnerCloses: yes'
+    CLOSED_LOOKBACK = timedelta(hours=96)   # longer than any tm_recheck_hours
+
+    def parse_time(value):
+        # Alertmanager sends fractional seconds of any length; whole ones do here.
+        return datetime.fromisoformat(re.sub(r'\.\d+', '', value).replace('Z', '+00:00'))
+
+    def closed_by_owner_still_clearing(alert, task, done):
+        if OWNER_CLOSES not in task['text']:
+            return False
+        try:
+            hours = float(alert.get('annotations', {}).get('tm_recheck_hours', '2'))
+            started = parse_time(alert['startsAt'])
+        except (KeyError, ValueError):
+            return False
+        return started <= done and datetime.now(timezone.utc) - done < timedelta(hours=hours)
+
     def get_recently_closed_alert_tasks():
-        """Most recently closed bridge task per alert fingerprint, closed within REOPEN_WINDOW."""
+        """{alert fingerprint: (closed at, task)}, the latest closed within CLOSED_LOOKBACK."""
         r = subprocess.run(['curl', '-sf', f'{TM_API}/tasks?status=closed'],
                            capture_output=True, text=True)
         if r.returncode != 0:
@@ -119,7 +147,7 @@ data:
         except Exception as e:
             print(f'Warning: could not parse closed task list: {e}', file=sys.stderr)
             return {}
-        cutoff = datetime.now(timezone.utc) - REOPEN_WINDOW
+        cutoff = datetime.now(timezone.utc) - CLOSED_LOOKBACK
         latest = {}
         for t in tasks:
             if '<cli.cluster-health' not in t.get('text', '') or not t.get('completed_at'):
@@ -130,7 +158,7 @@ data:
             done = datetime.fromisoformat(t['completed_at'].replace('Z', '+00:00'))
             if done >= cutoff and (m.group(1) not in latest or done > latest[m.group(1)][0]):
                 latest[m.group(1)] = (done, t)
-        return {fp: t for fp, (_, t) in latest.items()}
+        return latest
 
 
     def issue_tracked(resource_id, existing_tasks):
@@ -162,8 +190,10 @@ data:
         return None, None
 
 
-    def create_task(title, notes, priority):
-        text = f"{title} {priority} #~health +cli.claude-code.k8s <cli.cluster-health\n{notes}"
+    def create_task(title, notes, priority, agent=DEFAULT_AGENT):
+        # #~health is the dispatcher's night-window hint for k8s tasks only.
+        tag = '#~health ' if agent == DEFAULT_AGENT else ''
+        text = f"{title} {priority} {tag}+{agent} <cli.cluster-health\n{notes}"
         r = subprocess.run(
             ['curl', '-sf', '-X', 'POST', f'{TM_API}/tasks',
              '-H', 'Content-Type: application/json',
@@ -335,6 +365,43 @@ data:
             if update_task(t['id'], set_status(t['text'] + '\n* Resolved: Alertmanager reachable again', 'closed')):
                 closed.append(t['text'].split('\n', 1)[0])
 
+    # --- Loki alert rules: are they being evaluated? ---
+    # The Rails job and all-sky alerts are Loki ruler rules. A rule that errors
+    # just never fires, which looks the same as "nothing wrong", and nothing else
+    # watches for it (tm e0c2bfce).
+    LOKI_RULES_MARKER = 'LokiRulesUnhealthy'
+    r = subprocess.run(['curl', '-sf', '--max-time', '30', '--retry', '3', '--retry-delay', '10',
+                        '--retry-all-errors', LOKI_RULES_API], capture_output=True, text=True)
+    try:
+        groups = json.loads(r.stdout)['data']['groups'] if r.returncode == 0 else None
+    except Exception:
+        groups = None
+    if groups is None:
+        loki_problem = f'could not read {LOKI_RULES_API} (curl exit {r.returncode})'
+    elif not groups:
+        loki_problem = 'the ruler has no rules loaded'
+    else:
+        bad = [f'{rule.get("name")}: {rule.get("lastError", "")[:150]}'
+               for g in groups for rule in g.get('rules', []) if rule.get('health') == 'err']
+        loki_problem = '; '.join(bad[:5])
+    if loki_problem:
+        print(f'Loki rules unhealthy: {loki_problem}', file=sys.stderr)
+        if not issue_tracked(LOKI_RULES_MARKER, existing_tasks):
+            issues.append({
+                'resource': 'loki/ruler-rules',
+                'title': 'Loki alert rules are not being evaluated',
+                'notes': (f'* {loki_problem}\n'
+                          f'* Until fixed, the alerts in monitoring/loki-rules-*.yaml cannot fire\n'
+                          f'* {LOKI_RULES_MARKER}'),
+                'priority': '!2',
+            })
+    else:
+        for t in existing_tasks:
+            if t.get('status') in CLOSABLE_STATUSES and LOKI_RULES_MARKER in t.get('text', ''):
+                print(f'Closing {t["id"]}: Loki rules healthy again')
+                if update_task(t['id'], set_status(t['text'] + '\n* Resolved: Loki rules evaluating again', 'closed')):
+                    closed.append(t['text'].split('\n', 1)[0])
+
     active_fingerprints = set()
     for alert in active_alerts:
         labels = alert.get('labels', {})
@@ -350,8 +417,11 @@ data:
         if issue_tracked(alert_fingerprint_marker(fp), existing_tasks):
             print(f'Already tracked: alert {name} ({fp})')
             continue
-        if fp in recently_closed:
-            t = recently_closed.pop(fp)
+        done, t = recently_closed.pop(fp, (None, None))
+        if t and closed_by_owner_still_clearing(alert, t, done):
+            print(f'Closed by its owner, alert still clearing: {t["id"]} {name} ({fp})')
+            continue
+        if t and datetime.now(timezone.utc) - done < REOPEN_WINDOW:
             note = (f'\n* Re-fired {alert.get("startsAt", "unknown")} after closing at '
                     f'{t["completed_at"][:16]}Z: reopened, not re-filed')
             if update_task(t['id'], set_status(t['text'] + note, 'open')):
@@ -365,13 +435,27 @@ data:
         label_str = ', '.join(f'{k}={v}' for k, v in sorted(kept_labels.items()))
         annotations = alert.get('annotations', {})
         summary = annotations.get('summary') or annotations.get('description') or ''
+        agent = annotations.get('tm_agent', DEFAULT_AGENT)
+        if not AGENT_RE.match(agent):
+            print(f'Bad tm_agent {agent!r} on {name}, using {DEFAULT_AGENT}', file=sys.stderr)
+            agent = DEFAULT_AGENT
+        where = kept_labels.get('namespace', 'cluster-wide')
+        extra = ''
+        if agent != DEFAULT_AGENT:
+            # The owner's agent doesn't know this cluster's alerts, so say more.
+            if kept_labels.get('job_class'):
+                where += f' {kept_labels["job_class"]}'
+            extra = (f'* {annotations.get("description", "")}\n'
+                     f'* {OWNER_CLOSES} (the alert clears by itself, so close this once the cause '
+                     f'is fixed; a new failure reopens or re-files it)\n')
 
         issues.append({
-            'resource': f'alert/{name}',
-            'title': f'AlertManager: {name} ({kept_labels.get("namespace", "cluster-wide")})',
+            'resource': f'alert/{name}' + (f' ({where})' if extra else ''),
+            'agent': agent,
+            'title': f'AlertManager: {name} ({where})',
             'notes': (
                 f'* {summary}\n' if summary else ''
-            ) + (
+            ) + extra + (
                 f'* Labels: {label_str}\n'
                 f'* Firing since: {alert.get("startsAt", "unknown")}\n'
                 f'* {alert_fingerprint_marker(fp)}'
@@ -408,7 +492,7 @@ data:
             continue
         text = t.get('text', '')
         m = re.search(r'AlertFingerprint:\s*(\S+)', text)
-        if not m:
+        if not m or OWNER_CLOSES in text:
             continue
         pending = RESOLVED_PENDING_RE.search(text)
         if m.group(1) in active_fingerprints:
@@ -441,7 +525,8 @@ data:
     if issues:
         print(f'Creating {len(issues)} new task(s)...')
         for issue in issues:
-            if create_task(issue['title'], issue['notes'], issue['priority']):
+            if create_task(issue['title'], issue['notes'], issue['priority'],
+                           issue.get('agent', DEFAULT_AGENT)):
                 created.append(issue)
     else:
         print('No new cluster health issues detected')

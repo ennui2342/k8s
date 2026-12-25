@@ -1,0 +1,155 @@
+# Loki ruler alerts for Rails background jobs (tm e0c2bfce): any Rails app on the
+# cluster using ActiveJob + Solid Queue, by its log lines, with no list of app names.
+# Loaded like monitoring/loki-rules-allsky.yaml (`loki_rule` label -> the Loki
+# chart's sidecar -> ruler -> Alertmanager -> Discord + health-monitor's tm bridge).
+#
+# Why: opsimath's WantPrintingsJob crashed on all 169 runs from 2026-11-04 to
+# 2026-12-25 with every error in Loki and nothing watching.
+#
+# What an app needs for this to work, and how to add an exception or test the
+# rules: RUNBOOK.md "Rails background job alerts".
+#
+# health-monitor reads two annotations here:
+#   tm_agent          who the tm task goes to: the app's own agent (namespace =
+#                     project name), since the fix is app code. A task routed this
+#                     way is closed by its owner, never by health-monitor: these
+#                     alerts stop firing by themselves, fixed or not.
+#   tm_recheck_hours  how long the alert may keep firing after the owner closes the
+#                     task before it's reopened (the time it takes to clear itself).
+#
+# Windows are 1h or more, not 10m: health-monitor polls every 30 min, so a shorter
+# alert could come and go without ever becoming a task.
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: loki-rules-rails
+  namespace: monitoring
+  labels:
+    loki_rule: ""
+data:
+  rails.yaml: |
+    groups:
+      - name: rails-jobs
+        interval: 5m
+        rules:
+          - alert: RailsJobFailed
+            # ActiveJob logs, on any exception that isn't retried or discarded:
+            #   [ActiveJob] [XJob] [<id>] Error performing XJob (Job ID: <id>) from
+            #   SolidQueue(default) in 4146.78ms: ArgumentError (...)
+            # 5+ [tags] = a job run with perform_now inside another; the outer job
+            # logs the same failure, so only that one counts. The "(Job ID: <uuid>)"
+            # match keeps Loki's own query log from matching itself.
+            #
+            # Expected errors, one `(namespace != "x" or error !~ "...")` per app:
+            #   mg-reporting: its collectors retry a site that's down through the
+            #   night and report it in #briefing (~90 in Nov-Dec 2026).
+            expr: |
+              sum by (namespace, job_class) (count_over_time(
+                {namespace=~".+"}
+                  |= "Error performing" |= "SolidQueue("
+                  !~ `^(\[[^\]]+\] ){5,}Error performing`
+                  | regexp `Error performing (?P<job_class>[A-Za-z0-9_:]+) \(Job ID: [0-9a-f-]{36}\) from SolidQueue\(.*? in [0-9.]+ms: (?P<error>[A-Za-z0-9_:]+)`
+                  | job_class != ""
+                  | (namespace != "mg-reporting" or error !~ "Sources::Base::HttpError|Net::OpenTimeout")
+                [1h])) > 0
+            labels:
+              severity: warning
+            annotations:
+              summary: "{{ $labels.namespace }}: background job {{ $labels.job_class }} failed"
+              description: >-
+                {{ $labels.job_class }} raised an error {{ $value }} time(s) in the last hour.
+                Error and backtrace, in Grafana Explore (Loki):
+                {namespace="{{ $labels.namespace }}"} |= "Error performing {{ $labels.job_class }}"
+              tm_agent: "cli.claude-code.{{ $labels.namespace }}"
+              tm_recheck_hours: "2"
+          - alert: RailsJobKilled
+            # Solid Queue marking jobs failed because their worker process died
+            # (ProcessPrunedError, ProcessExitError): OOM, node loss, SIGKILL. No
+            # "Error performing" line exists for these, and no job name, only ids.
+            expr: |
+              sum by (namespace) (count_over_time(
+                {namespace=~".+"} |= "Fail claimed jobs" |~ `SolidQueue-[0-9.]+ Fail claimed jobs`
+                [1h])) > 0
+            labels:
+              severity: warning
+            annotations:
+              summary: "{{ $labels.namespace }}: background jobs were killed partway"
+              description: >-
+                A Solid Queue worker process died while running jobs, which are now marked
+                failed and won't be retried. The job_ids are in the log line, in Grafana
+                Explore (Loki): {namespace="{{ $labels.namespace }}"} |= "Fail claimed jobs"
+              tm_agent: "cli.claude-code.{{ $labels.namespace }}"
+              tm_recheck_hours: "2"
+      # What "scheduled" means below: "[ActiveJob] Enqueued XJob ..." with no other
+      # tag in front is a job enqueued by Solid Queue's scheduler (recurring.yml). One
+      # enqueued by a web request or another job carries that request's or job's tags.
+      # So the schedule is learnt from the logs: a job seen at least twice in the three
+      # days before the last 26 h is a daily (or more frequent) one. 26 h = a day plus
+      # the autumn clock change plus a slow run, so a 04:30 job alerts by 06:35.
+      # The namespaces left out hold no Rails app and most of the log volume.
+      - name: rails-schedule
+        interval: 15m
+        rules:
+          - alert: RailsScheduledJobMissed
+            # Neither finished nor failed in 26 h: not enqueued, stuck, or killed. If
+            # the whole schedule has stopped, only RailsSchedulerStopped fires.
+            expr: |
+              (
+                sum by (namespace, job_class) (count_over_time(
+                  {namespace=~".+", namespace!~"monitoring|default|registry|flux-system|kube-system"}
+                    |= "[ActiveJob] Enqueued "
+                    | regexp `^\[ActiveJob\] Enqueued (?P<job_class>[A-Za-z0-9_:]+) \(Job ID: `
+                    | job_class != ""
+                  [3d] offset 26h)) >= 2
+                unless
+                sum by (namespace, job_class) (count_over_time(
+                  {namespace=~".+", namespace!~"monitoring|default|registry|flux-system|kube-system"}
+                    |= "SolidQueue(" |~ "(Performed|Error performing) "
+                    | regexp `(Performed|Error performing) (?P<job_class>[A-Za-z0-9_:]+) \(Job ID: `
+                    | job_class != ""
+                  [26h]))
+              )
+              and on (namespace)
+              sum by (namespace) (count_over_time(
+                {namespace=~".+", namespace!~"monitoring|default|registry|flux-system|kube-system"}
+                  |= "[ActiveJob] Enqueued "
+                  | regexp `^\[ActiveJob\] Enqueued (?P<job_class>[A-Za-z0-9_:]+) \(Job ID: `
+                  | job_class != ""
+                [26h]))
+            labels:
+              severity: warning
+            annotations:
+              summary: "{{ $labels.namespace }}: scheduled job {{ $labels.job_class }} hasn't finished in 26 hours"
+              description: >-
+                {{ $labels.job_class }} normally runs at least daily, but no run has finished
+                (or failed) in the last 26 hours. Either it wasn't enqueued, or it was killed
+                or is stuck. If it was removed or renamed on purpose, just close the task.
+                Its history, in Grafana Explore (Loki):
+                {namespace="{{ $labels.namespace }}"} |= "{{ $labels.job_class }}"
+              tm_agent: "cli.claude-code.{{ $labels.namespace }}"
+              tm_recheck_hours: "72"
+          - alert: RailsSchedulerStopped
+            expr: |
+              sum by (namespace) (count_over_time(
+                {namespace=~".+", namespace!~"monitoring|default|registry|flux-system|kube-system"}
+                  |= "[ActiveJob] Enqueued "
+                  | regexp `^\[ActiveJob\] Enqueued (?P<job_class>[A-Za-z0-9_:]+) \(Job ID: `
+                  | job_class != ""
+                [3d] offset 26h)) >= 2
+              unless
+              sum by (namespace) (count_over_time(
+                {namespace=~".+", namespace!~"monitoring|default|registry|flux-system|kube-system"}
+                  |= "[ActiveJob] Enqueued "
+                  | regexp `^\[ActiveJob\] Enqueued (?P<job_class>[A-Za-z0-9_:]+) \(Job ID: `
+                  | job_class != ""
+                [26h]))
+            labels:
+              severity: warning
+            annotations:
+              summary: "{{ $labels.namespace }}: no scheduled background job has started in 26 hours"
+              description: >-
+                Solid Queue's scheduler has enqueued nothing from recurring.yml in the last 26
+                hours. Check that the worker is running and logged "Started Scheduler", in
+                Grafana Explore (Loki): {namespace="{{ $labels.namespace }}"} |= "SolidQueue-"
+              tm_agent: "cli.claude-code.{{ $labels.namespace }}"
+              tm_recheck_hours: "72"

@@ -225,6 +225,9 @@ filing or posting, for testing changes against a real scan.
 - Its daily-or-rarer jobs run in the 02:00–05:00 app jobs window (finished by 05:00) or in the
   daytime, never 22:00–02:00 (the agent maintenance window). Jobs hourly or more often are fine
   anywhere but must tolerate a restart.
+- If it's a Rails app, its background jobs are alerted on by default, provided it meets the short list
+  in RUNBOOK "Rails background job alerts" (default log format, Solid Queue, namespace named after the
+  project). Any other app with its own scheduler needs its own failed and never-ran rules.
 - Its Dependabot auto-merge has the weekday 10:00–15:00 UK guard, and its version updates are
   scheduled in those hours.
 

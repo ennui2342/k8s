@@ -1254,6 +1254,57 @@ amtool --alertmanager.url=http://localhost:9093 silence expire <id>      # when 
 (`brew install prometheus` provides `amtool`; alternatively use
 `kubectl exec -n monitoring alertmanager-kube-prometheus-stack-alertmanager-0 -c alertmanager -- amtool --alertmanager.url=http://localhost:9093 ...`.)
 
+#### Rails background job alerts (tm e0c2bfce)
+
+`monitoring/loki-rules-rails.yaml` covers every Rails app on the cluster that runs its jobs on Solid
+Queue, by its log lines, in any namespace. There's no list of apps:
+
+| Alert | Fires when |
+|---|---|
+| `RailsJobFailed` | a job raised an error (`Error performing X ... from SolidQueue(...)`) in the last hour |
+| `RailsJobKilled` | a worker process died with jobs in hand (`Fail claimed jobs`): nothing else logs these |
+| `RailsScheduledJobMissed` | a job the scheduler normally enqueues at least daily has neither finished nor failed in 26 h |
+| `RailsSchedulerStopped` | the scheduler has enqueued nothing at all in 26 h |
+
+The schedule is learnt from the logs: a job seen at least twice in the three days before the last 26 h.
+So a new daily job is covered from its third day with nothing to add, and a job removed on purpose
+alerts once, about a day later (close the task).
+
+**What a new Rails app must do** to be covered:
+- Log ActiveJob at `info` to stdout with Rails' default tagged format (`config.logger =
+  ActiveSupport::TaggedLogging.logger(STDOUT)`). A JSON or custom log format isn't matched.
+- Use Solid Queue, scheduled from `config/recurring.yml`. Sidekiq logs differently and needs its own rule.
+- Have its namespace named after its project (`~/projects/<namespace>`): the task goes to
+  `cli.claude-code.<namespace>`, and the dispatcher silently skips an agent with no such directory.
+- Add a rule by hand for any job that runs **less** often than daily: weekly jobs aren't learnt, and a
+  weekdays-only one would alert every weekend.
+- Add expected errors, if it has any, as another `(namespace != "x" or error !~ "...")` line in
+  `RailsJobFailed` (mg-reporting's is the example).
+
+**Tasks go to the app's own agent**, through the rule's `tm_agent` annotation, which health-monitor
+reads. These tasks carry `OwnerCloses: yes`: health-monitor never closes them, because the alert stops
+by itself an hour after a failure, fixed or not (so Discord's "resolved" only means "no new failure in
+the last hour"). After the owner closes one, a new failure reopens it; one that is still firing is left
+closed for `tm_recheck_hours`. Any other rule can use the same two annotations.
+
+health-monitor also files a `LokiRulesUnhealthy` task if a Loki rule errors or the ruler can't be read,
+since a broken rule otherwise looks like "nothing wrong".
+
+**Testing:** run a job that raises, in the real image, in a throwaway namespace; never in the app's own.
+No database is needed, as `perform_now` only logs:
+```sh
+kubectl create namespace rails-alert-test
+IMG=$(kubectl get deploy -n opsimath opsimath-worker -o jsonpath='{.spec.template.spec.containers[0].image}')
+kubectl run failing-job -n rails-alert-test --restart=Never --image="$IMG" --command -- bundle exec ruby -e '
+require "logger"; require "active_job"; require "solid_queue"
+ActiveJob::Base.logger = ActiveSupport::TaggedLogging.new(Logger.new($stdout))
+ActiveJob::Base.queue_adapter = :solid_queue
+class DeliberateTestFailureJob < ActiveJob::Base; def perform = raise(ArgumentError, "deliberate"); end
+DeliberateTestFailureJob.perform_now rescue nil'
+```
+Within about 7 minutes it's in Alertmanager and Discord, and the next health-monitor run (every 30 min)
+files the task. Then delete the namespace and close the task (its agent doesn't exist, so nobody else will).
+
 ### Predbat (battery planner)
 
 `predbat/` runs Predbat (springfall2008/batpred) from the community container
