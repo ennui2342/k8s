@@ -17,6 +17,13 @@
 # deletes the backing NAS directory (lost data this way in the 2026-09-06
 # prune incident). A fixed nfs.path + claimRef keeps the data pinned and
 # lets the PVC auto-rebind after any PVC/namespace churn.
+#
+# 40Gi (was 10Gi until 2026-12-28, tm 11afcffa): isfdb_images/ holds ISFDB's 16
+# image backup tars (~19 GB, +1.2 GB while one is replaced; opsimath PR 86) on
+# top of ~4 GB of covers. They can be downloaded again, so leave isfdb_images/
+# out of any backup of this volume. The size is a budget for pvc-usage-monitor
+# (which reads the PV's capacity), not a quota. To raise it again, see RUNBOOK
+# "Raising a static PV's size".
 apiVersion: v1
 kind: PersistentVolume
 metadata:
@@ -24,7 +31,7 @@ metadata:
 spec:
   accessModes: ["ReadWriteMany"]
   capacity:
-    storage: 10Gi
+    storage: 40Gi
   claimRef:
     name: opsimath-storage
     namespace: opsimath
@@ -46,4 +53,4 @@ spec:
   storageClassName: nfs-client
   resources:
     requests:
-      storage: 10Gi
+      storage: 40Gi
