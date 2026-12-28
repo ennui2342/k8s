@@ -595,6 +595,20 @@ and accessible from all cluster nodes. Verify before proceeding:
 ssh ubuntu@k8s.local "showmount -e 192.168.0.76"
 ```
 
+### Raising a static PV's size
+
+For a static Retain PV (`<app>/*pv*.yaml` with `volumeName`/`claimRef`), the size is only a budget:
+nothing enforces it, and `pvc-usage-monitor` compares usage with the **PV's** capacity. No downtime
+and no PVC delete is needed (done live for `opsimath-storage`, 2026-12-28, tm `11afcffa`):
+
+1. Set the new size in both the PV's `capacity` and the PVC's `requests`, commit and push.
+2. After Flux applies it, the PVC still shows the old capacity, with an `ExternalExpanding` event:
+   it's waiting for a resizer that this StorageClass doesn't have. Finish that step by hand:
+   `kubectl patch pvc <name> -n <ns> --subresource=status --type=merge -p '{"status":{"capacity":{"storage":"<size>"}}}'`
+
+A rebuild doesn't need step 2 (the PVC binds at the full size). A PVC's request can't go back below
+its recorded capacity.
+
 ---
 
 ## Phase 3 — Bootstrap Flux
