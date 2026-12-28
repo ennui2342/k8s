@@ -156,11 +156,12 @@
   accepted_residual:
     tracked_by: c1a43cd1
     accepted: "2026-12-14"
-    reason: "oauthlib 3.3.1 (fix 4.x is a major that ring_doorbell/pyatmo in the HA image pin below) and pip's vendored setuptools 70.3.0 (pkg_resources only; no pip release vendors >= 78.1.1 yet). Scanned trivy latest --ignore-unfixed, arm64; OS packages are not accepted."
+    reason: "oauthlib 3.3.1 (fix 4.x is a major that ring_doorbell/pyatmo in the HA image pin below) and pip's vendored setuptools 70.3.0 (pkg_resources only; no pip release vendors >= 78.1.1 yet). zeep 4.3.3 (CVE-2026-150361, added 2026-12-28, tm 99f9b170): fix is 5.0.0, but onvif-zeep-async 4.3.0 (newest, pinned by HA 2026.12.4 and dev) and noaa-coops 0.4.0 require zeep <5. The flaw is in WS-Security signature verification, which needs xmlsec (not in the image); no integration using zeep is configured here. Scanned trivy latest --ignore-unfixed, arm64; OS packages are not accepted."
     ids:
       - CVE-2025-47273
       - CVE-2026-118669
       - CVE-2026-49272
+      - CVE-2026-150361
 
 - workload: home-assistant/Deployment/ring-mqtt
   strategy: frozen-rebuild
