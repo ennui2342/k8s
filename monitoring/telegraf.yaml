@@ -192,10 +192,10 @@ spec:
                     operator: DoesNotExist
       containers:
       - name: telegraf
-        # Plain upstream, digest-pinned (index digest, Docker Hub rebuild 2026-12-19).
-        # The 1.40.4 apt-upgrade fork was retired 2026-12-21 (tm f38bf9a6): 1.41.0's
-        # Debian layer scans clean, so a rebuild bought nothing.
-        image: telegraf:1.41.0@sha256:ee9a722c3624091e0cd106ebcd3197924d5f54c329f9011c3a392abf96790c6e
+        # Local fork since 2026-12-28 (tm 7e765362): upstream 1.41.0 rebuilt with
+        # x/net 0.64.0 (CVE-2026-97044). See trivy/patched-images.yaml; go back to
+        # plain upstream once a telegraf release ships x/net >= 0.64.0.
+        image: 127.0.0.1:30500/telegraf:1.41.0-patched-20261228
         imagePullPolicy: IfNotPresent
         env:
         - name: HOSTNAME

@@ -360,6 +360,16 @@
   critical: 0
   high: 6
 
+- workload: monitoring/Deployment/telegraf
+  strategy: frozen-rebuild
+  patched_image: 127.0.0.1:30500/telegraf:1.41.0-patched-20261228
+  upstream_image: telegraf:1.41.0
+  build_recipe: trivy/patched-images/telegraf/Dockerfile
+  reason: "Forked 2026-12-28 (cve-scanner tm 7e765362). Upstream 1.41.0 (the newest telegraf release, checked 2026-12-28) has golang.org/x/net v0.63.0 in /usr/bin/telegraf: 1 HIGH (CVE-2026-97044, fixed 0.64.0). Upstream master already has the bump; 1.41.1 is due 2027-01-11. Recipe: rebuild the same v1.41.0 tag with upstream's Makefile settings (CGO_ENABLED=0, all plugins, version stamps 1.41.0 / 15a44186) and x/net pinned to v0.64.0, copied over /usr/bin/telegraf in the upstream image (entrypoint and user unchanged), plus apt-get upgrade. go.mod changes: x/net v0.63.0 -> v0.64.0 and x/crypto v0.59.0 -> v0.60.0, nothing else; built on Go 1.27.5. `telegraf version` and the plugin list match upstream's. trivy (--ignore-unfixed --severity CRITICAL,HIGH, arm64): upstream 0 CRITICAL + 1 HIGH, fork 0 + 0. Tested in Docker with the live config's inputs: MQTT, SNMP (NAS) and statsd all deliver. The build is heavy (Mac Docker VM, 8 GB): see the Dockerfile's memory note. Revert to plain upstream once a telegraf release ships x/net >= 0.64.0."
+  patched_date: "2026-12-28"
+  critical: 0
+  high: 1
+
 - workload: "monitoring/DaemonSet/pod-logs, monitoring/Deployment/syslog-receiver"
   strategy: frozen-rebuild
   patched_image: 127.0.0.1:30500/alloy:v1.23.0-patched-20261222
