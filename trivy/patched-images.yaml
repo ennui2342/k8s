@@ -329,6 +329,16 @@
   critical: 0
   high: 0
 
+- workload: monitoring/StatefulSet/prometheus-kube-prometheus-stack-prometheus
+  strategy: frozen-rebuild
+  patched_image: 127.0.0.1:30500/prometheus:v3.17.0-distroless-patched-20261228
+  upstream_image: quay.io/prometheus/prometheus:v3.17.0-distroless
+  build_recipe: trivy/patched-images/prometheus/Dockerfile
+  reason: "Forked 2026-12-28 (cve-scanner tm fba319be). Upstream v3.17.0-distroless (the newest prometheus release, checked 2026-12-28, and the image kube-prometheus-stack 96.9.6 and 96.11.1 ship) has /bin/prometheus and /bin/promtool built on Go 1.27.4 with golang.org/x/net v0.63.0: 5 HIGH (CVE-2026-97044/97048/97049/97050/97053; stdlib fix 1.27.5, x/net fix 0.64.0); the distroless debian 13.8 layer is clean. x/net 0.64.0 is on upstream main but not on the release-3.17 branch. Recipe: a golang:1.27-alpine stage rebuilds the same v3.17.0 tag with upstream's promu settings (CGO_ENABLED=0, tags netgo + builtinassets, version stamps 3.17.0 / revision 09044a3c) on Go 1.27.5 with x/net pinned to v0.64.0 (which also moves x/crypto to v0.60.0), embedding the prebuilt web UI from the release's own checksummed web-ui tarball, and copies both binaries over the upstream image's (entrypoint, uid 65532, port 9090 unchanged). trivy (--ignore-unfixed --severity CRITICAL,HIGH, arm64): upstream 0 CRITICAL + 5 HIGH unique, fork 0 + 0. Revert to plain upstream once a prometheus release ships Go >= 1.27.5 / x/net >= 0.64.0: drop the image block under prometheusSpec in prometheus/helmrelease.yaml, so the chart's own image applies again. While pinned, a chart bump does not move prometheus."
+  patched_date: "2026-12-28"
+  critical: 0
+  high: 5
+
 - workload: monitoring/StatefulSet/alertmanager-kube-prometheus-stack-alertmanager
   strategy: frozen-rebuild
   patched_image: 127.0.0.1:30500/alertmanager:v0.35.1-distroless-patched-20261228

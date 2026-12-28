@@ -211,6 +211,13 @@ spec:
     # --- Prometheus ---
     prometheus:
       prometheusSpec:
+        # Local fork (tm fba319be): upstream v3.17.0 rebuilt on Go 1.27.5 / x/net 0.64.0,
+        # see trivy/patched-images.yaml.
+        image:
+          registry: "127.0.0.1:30500"
+          repository: "prometheus"
+          tag: "v3.17.0-distroless-patched-20261228"
+          pullPolicy: IfNotPresent
         retention: 31d
         affinity:
           nodeAffinity:
