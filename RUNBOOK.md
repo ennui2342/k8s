@@ -580,8 +580,8 @@ Rules (learned on the 1.32.13 → 1.36.5 run, 2026-10-24, ~80 minutes for 4 mino
    Running/Succeeded except the finished upgrade-job pods (they show `Unknown`, expected: k3s
    restarts under them); every Flux Kustomization/HelmRelease Ready; LAN ingress hostnames;
    `https://epigone.ecafe.org:8444` via master = 200 and any other host on 8444 = 404.
-6. After the last step, rebuild `k8s-toolbox` on the matching `alpine/k8s:<version>` (see
-   CLAUDE.md) and bump the drain-job kubectl in `system-upgrade/kustomization.yaml` if the cluster
+6. After the last step, rebuild `k8s-toolbox` on the matching `alpine/k8s:<version>` (bump the
+   Dockerfile's `KUBECTL_VERSION`/`KUBECTL_COMMIT` too; see CLAUDE.md) and bump the drain-job kubectl in `system-upgrade/kustomization.yaml` if the cluster
    has moved more than one minor past it.
 
 ---

@@ -18,6 +18,31 @@
 # k3s version bumps (to keep kubectl in sync) or when the weekly CVE scan flags
 # this image — it gets scanned like any other cluster-wide image, no special
 # handling needed.
+#
+# kubectl is compiled here from the upstream tag, replacing the base's copy
+# (2026-12-28, tm 70b99875): the published v1.36.8 (and v1.37.4, and the
+# release-1.36 branch) is built on Go 1.26.11 with x/net v0.62.0, flagged HIGH
+# (CVE-2026-97044/97048/97049/97053; fixed in Go 1.26.12 and x/net 0.64.0).
+# Same source, same Go minor, upstream's version stamps (hack/lib/version.sh).
+# GOWORK=off + -mod=mod because the repo's go.work/vendor tree pins x/net.
+# Drop this stage (and the COPY) once alpine/k8s ships a kubectl built on
+# Go >= 1.26.12 / x/net >= 0.64.0; when bumping the base before then, bump
+# KUBECTL_VERSION and KUBECTL_COMMIT (`git ls-remote ... 'v<version>^{}'`) too.
+FROM golang:1.26-alpine AS kubectl
+ARG KUBECTL_VERSION=v1.36.8
+ARG KUBECTL_COMMIT=1abd67dc4ffb0df7ceec088d2235ed34f0e2f398
+RUN apk add --no-cache git \
+ && git clone -q --depth 1 --branch "$KUBECTL_VERSION" https://github.com/kubernetes/kubernetes /src \
+ && test "$(git -C /src rev-parse HEAD)" = "$KUBECTL_COMMIT"
+WORKDIR /src
+ENV CGO_ENABLED=0 GOTOOLCHAIN=local GOWORK=off GOFLAGS=-mod=mod
+RUN go get golang.org/x/net@v0.64.0 && git diff -U0 -- go.mod \
+ && minor="${KUBECTL_VERSION#v1.}" && minor="${minor%%.*}" && flags="-s -w" \
+ && for pkg in k8s.io/client-go/pkg/version k8s.io/component-base/version; do \
+      flags="$flags -X $pkg.gitVersion=$KUBECTL_VERSION -X $pkg.gitCommit=$KUBECTL_COMMIT -X $pkg.gitTreeState=clean -X $pkg.gitMajor=1 -X $pkg.gitMinor=$minor -X $pkg.buildDate=$(date -u +%Y-%m-%dT%H:%M:%SZ)"; \
+    done \
+ && go build -trimpath -ldflags "$flags" -o /out/kubectl ./cmd/kubectl
+
 FROM alpine/k8s:1.36.8
 
 # `apk update && apk upgrade` pulls current packages from alpine's rolling edge
@@ -53,11 +78,10 @@ RUN rm -rf /usr/bin/eksctl /usr/bin/aws-iam-authenticator /usr/bin/kubeseal \
     sed -i 's|^export PATH=.*krew.*$||' /root/.bashrc 2>/dev/null; \
     true
 
+COPY --from=kubectl /out/kubectl /usr/bin/kubectl
+
 # Sanity check: the build fails if a strip or upgrade above broke a tool the
-# consumers use. kubectl is the base's own (upstream's dl.k8s.io build). If
-# alpine/k8s ever lags a kubectl patch release that fixes a CVE, overlay the
-# checksum-verified upstream binary here, as 1.36.8-20261210 did (tm 8d839115,
-# dropped in tm c2e114b4 once alpine/k8s 1.36.8 was out).
+# consumers use.
 RUN kubectl version --client && \
     python3 -c 'import yaml, json, urllib.request, sqlite3' && \
     ssh -V && curl --version >/dev/null && jq --version
