@@ -146,42 +146,20 @@ spec:
     write:
       replicas: 0
 
-    # Pin k8s-sidecar ahead of the Loki chart default for Alpine-base CVEs. History:
-    # CVE-2025-15467 / CVE-2026-31789 (Alpine 3.23 era), then 2026-08-14 -> 2.8.2 for
-    # CVE-2026-45447 (openssl PKCS7_verify UAF). 2026-09-06 -> 2.11.2 for CVE-2026-14456
-    # (HIGH: openssl DoS via unbounded memory growth in the QUIC server). Those were all
-    # handled by plain upstream tag bumps. 2026-09-18: 2.11.2 flagged for 6 HIGH util-linux
-    # CVEs (CVE-2026-53612/53613/53614/76642/78408/78410, fixed at 2.41.6-r0/-r1) — but
-    # 2.11.2 is already the newest upstream tag (confirmed via Docker Hub tags API) and its
-    # digest is unchanged since 2026-09-04, so no plain tag bump can pick this up. Only the
-    # `libuuid` subpackage of util-linux is actually installed in this image (no
-    # mount/nsenter binaries present — verified via `apk info` in the base image), but
-    # Alpine's util-linux source package versions all its subpackages together, so bumping
-    # libuuid to the fixed 2.41.6-r1 (published in the alpine v3.22/main repo) resolves all
-    # six advisories. Now a local frozen-rebuild fork — see trivy/patched-images.yaml and
-    # trivy/patched-images/k8s-sidecar/Dockerfile (plain `apk upgrade` on the same 2.11.2 /
-    # Alpine 3.22.4 base, sidecar app/entrypoint untouched, no config or behaviour change).
-    # 2026-10-09: fork rebased onto upstream 2.13.3 (same recipe) — 2.13.3 also clears
-    # the urllib3 HIGHs (CVE-2026-97687/97689) the 2.11.2 fork had picked up, but still
-    # ships libuuid 2.41-r9, so the apk-upgrade fork continues (0 CRITICAL / 0 HIGH).
-    # 2026-10-13: rebased onto upstream 2.14.1 (Alpine 3.24 / Python 3.14, clears libuuid;
-    # kubernetes client 36). Upstream's residual 4 HIGH are all inside pip's vendored libs
-    # (msgpack/urllib3/setuptools), so the fork now also strips pip, which the sidecar never
-    # uses at runtime (0 CRITICAL / 0 HIGH).
-    # 2026-11-11: rebased onto upstream 2.14.3 (python 3.14.10 base, musl CVE-2026-107891;
-    # no app/config changes) — upstream still 0 CRITICAL / 5 HIGH in pip's vendored libs,
-    # same pip-strip recipe -> 0 CRITICAL / 0 HIGH (reconcile-scanner task 3861ae0e).
-    # 2026-12-21: rebased onto upstream 2.18.0 (Alpine 3.25, upstream drops pip itself);
-    # apk upgrade clears its 4 OS HIGHs -> 0 / 0 (tm fb3f3140). Since 2.15.0 the sidecar
-    # raises WATCH_CLIENT_TIMEOUT (60 from the chart) to server + 6 with a startup warning.
+    # Pin k8s-sidecar ahead of the Loki chart default, which lags on Alpine-base CVEs.
+    # Plain upstream since 2026-12-28 (2.20.0, tm 6aa29176): upstream now ships the fixed
+    # busybox/sqlite-libs/openssl itself (0 CRITICAL / 0 HIGH), so the local apk-upgrade
+    # fork (2026-09-18 to 2026-12-28, see git history) was retired. Keep in step with
+    # Grafana's sidecar in prometheus/helmrelease.yaml. Since 2.15.0 the sidecar raises
+    # WATCH_CLIENT_TIMEOUT (60 from the chart) to server + 6 with a startup warning.
     sidecar:
       rules:
         # Tenant subdirectory under the ruler's local /rules directory (see rulerConfig above).
         folder: /rules/fake
       image:
-        registry: "127.0.0.1:30500"
-        repository: "k8s-sidecar"
-        tag: "2.18.0-patched-20261221"
+        registry: "docker.io"
+        repository: "kiwigrid/k8s-sidecar"
+        tag: "2.20.0"
         pullPolicy: IfNotPresent
 
     # Disable extras not needed for single-binary homelab

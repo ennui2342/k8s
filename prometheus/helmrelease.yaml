@@ -52,7 +52,7 @@ spec:
       # v0.95.2 -> v0.96.0 (clears 6 HIGH Go CVEs), Prometheus 3.16 -> 3.17.
       # UPGRADE.md 95 (grafana subchart 15: sidecars reload via the chart's
       # sidecar-reload.py SCRIPT hook instead of REQ_USERNAME/PASSWORD; none
-      # overridden here, and our patched k8s-sidecar has `requests`) and 96
+      # overridden here, and our k8s-sidecar has `requests`) and 96
       # (alertmanager image defaults to -distroless; we pull upstream quay.io,
       # no mirror) reviewed; rendered diff otherwise rules/RBAC only.
       version: "96.9.x"
@@ -143,13 +143,13 @@ spec:
 
       # Watch all namespaces for ConfigMaps labelled grafana_dashboard: "1"
       sidecar:
-        # Same patched fork Loki's sidecar uses (2.18.0 + apk upgrade, 0 findings);
-        # plain 2.18.0 has 4 HIGH in Alpine OS packages (busybox, sqlite-libs). Was the
-        # kiwigrid 1.30.9 the 70.x grafana subchart needed.
+        # Same upstream tag as Loki's sidecar (monitoring/loki.yaml); keep the two in
+        # step. Plain upstream since 2026-12-28 (tm 6aa29176): 2.20.0 scans clean, so
+        # the local fork was retired.
         image:
-          registry: "127.0.0.1:30500"
-          repository: "k8s-sidecar"
-          tag: "2.18.0-patched-20261221"
+          registry: "docker.io"
+          repository: "kiwigrid/k8s-sidecar"
+          tag: "2.20.0"
           pullPolicy: IfNotPresent
         dashboards:
           enabled: true
