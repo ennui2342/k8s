@@ -329,6 +329,16 @@
   critical: 0
   high: 0
 
+- workload: monitoring/StatefulSet/alertmanager-kube-prometheus-stack-alertmanager
+  strategy: frozen-rebuild
+  patched_image: 127.0.0.1:30500/alertmanager:v0.35.1-distroless-patched-20261228
+  upstream_image: quay.io/prometheus/alertmanager:v0.35.1-distroless
+  build_recipe: trivy/patched-images/alertmanager/Dockerfile
+  reason: "Forked 2026-12-28 (cve-scanner tm ae30af94). Upstream v0.35.1-distroless (the newest alertmanager release, checked 2026-12-28, and the image kube-prometheus-stack 96.9.6 ships) has /bin/alertmanager and /bin/amtool built on Go 1.27.4 with golang.org/x/net v0.61.0: 6 HIGH (CVE-2026-78661/97044/97048/97049/97050/97053; stdlib fix 1.27.5, x/net fix 0.64.0); the distroless debian 13.8 layer is clean. x/net 0.64.0 is on upstream main (PR 5840, 2026-12-11) but not on the release-0.35 branch. Recipe: a golang:1.27-alpine stage rebuilds the same v0.35.1 tag with upstream's promu settings (CGO_ENABLED=0, netgo, version stamps 0.35.1 / revision cc2a702d) on Go 1.27.5 with x/net pinned to v0.64.0, embedding the prebuilt web UI from the release's own checksummed web-ui tarball, and copies both binaries over the upstream image's (entrypoint, uid 65532, port 9093 unchanged). trivy 0.77.0 (--ignore-unfixed --severity CRITICAL,HIGH, arm64): upstream 0 CRITICAL + 6 HIGH unique, fork 0 + 0. Revert to plain upstream once an alertmanager release ships Go >= 1.27.5 / x/net >= 0.64.0: drop the image block in prometheus/helmrelease.yaml, so the chart's own image applies again. While pinned, a chart bump does not move alertmanager."
+  patched_date: "2026-12-28"
+  critical: 0
+  high: 6
+
 - workload: monitoring/DaemonSet/kube-prometheus-stack-prometheus-node-exporter
   strategy: frozen-rebuild
   patched_image: 127.0.0.1:30500/node-exporter:v1.13.1-distroless-patched-20261222

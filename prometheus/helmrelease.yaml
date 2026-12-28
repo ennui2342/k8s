@@ -255,6 +255,13 @@ spec:
     # --- Alertmanager ---
     alertmanager:
       alertmanagerSpec:
+        # Local fork (tm ae30af94): upstream v0.35.1 rebuilt on Go 1.27.5 / x/net 0.64.0,
+        # see trivy/patched-images.yaml.
+        image:
+          registry: "127.0.0.1:30500"
+          repository: "alertmanager"
+          tag: "v0.35.1-distroless-patched-20261228"
+          pullPolicy: IfNotPresent
         affinity:
           nodeAffinity:
             preferredDuringSchedulingIgnoredDuringExecution:
