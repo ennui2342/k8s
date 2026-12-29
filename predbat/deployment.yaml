@@ -37,7 +37,7 @@ spec:
           # Plain upstream; this repo's Dependabot moves the tag (.github/dependabot.yml).
           # The tag sets the runtime (OS, Python deps, /addon/startup.py), not Predbat's own
           # code: that runs from /config on the PV and moves only by Predbat's in-app updater.
-          image: nipar44/predbat_addon:v10.0.5
+          image: nipar44/predbat_addon:v10.0.6
           imagePullPolicy: IfNotPresent
           ports:
             - name: web
