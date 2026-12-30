@@ -1883,6 +1883,12 @@ otherwise reopened with one line per image. Each group counts once toward `MAX_N
 change with `DRY_RUN=1`, or against a fake tm with `TM_API=<url>`. It also skips filing tasks entirely for
 images already tracked in `trivy/patched-images.yaml` (see below).
 
+**Release watch** (tm `e69d1392`, 2026-12-30): the same `notify` step compares each entry of
+`trivy/release-watch.yaml` with its newest GitHub release and files `Update <name> to <version>`
+(`<cli.release-watch`), closed once we run it. It's for things installed from releases rather than
+images (the FreshRSS extensions). To watch something new, add an entry; prefer `version_from`, which
+reads the pin from the live ConfigMap, over a `version` someone has to remember to change.
+
 **Retired 2026-12-11:** the k8s agent is now started by the agent dispatcher
 (`~/projects/agents/dispatcher/`, aswarm pipeline `agent-dispatcher`; see CLAUDE.md's CVE Patch
 Management and `SCHEDULE.md`). The orchestrator pipeline file is kept at

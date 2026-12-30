@@ -1,0 +1,31 @@
+# Things we run that come from GitHub releases rather than images, so neither
+# Dependabot nor the CVE scan can see them. The weekly cve-scanner's notify step
+# (trivy.yaml, "Release watch") files a <cli.release-watch task when a newer
+# release than the one we run exists, and closes it once we run it.
+#
+# The running version comes from ONE of:
+#   version_from  the pin itself, read from the ConfigMap volume of a live
+#                 Deployment (pattern: a regex whose group 1 is the version), so
+#                 there is no second copy of it to forget;
+#   version       written here, only for something with no pin in this repo.
+#                 Change it in the same commit or run as the update.
+- name: FreshRSS extension Af_Readability
+  repo: Niehztog/freshrss-af-readability
+  version_from:
+    namespace: freshrss
+    deployment: freshrss
+    volume: extensions-install
+    file: install.php
+    pattern: "const VERSION = '([^']+)'"
+  update: >-
+    change VERSION and SHA256 in freshrss/extensions-install/install.php (sha256 of the release's
+    xExtension-Af_Readability.zip); the pod rolls and installs it by itself.
+- name: FreshRSS extension WallabagButton
+  repo: Joedmin/xExtension-wallabag-button
+  # Installed by hand on the freshrss-extensions-pvc volume (checked 2026-12-30).
+  # Use the release tag: its metadata.json can lag (tag 0.7 still says 0.6).
+  version: "0.8"
+  update: >-
+    it was installed by hand (folder WallabagButton on the extensions volume), so first have
+    freshrss/extensions-install/install.php install it pinned by version and sha256, as it does
+    Af_Readability, then switch this entry in trivy/release-watch.yaml to version_from.

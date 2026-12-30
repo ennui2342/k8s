@@ -63,6 +63,7 @@ The one-owner rule, per image line in this repo's manifests and per file in the 
 | Tag of our own image (`ghcr.io/ennui2342/*`) | Manifests here, with a `# {"$imagepolicy": ...}` marker | **Flux image automation** (`flux-system/*-image-automation.yaml`) | Dependabot (ignored in `.github/dependabot.yml`) |
 | Tag of a plain upstream third-party image | Manifests here | **This repo's Dependabot**, for directories listed in `.github/dependabot.yml`; otherwise a human or the `#~upgrade` specialist, until moved | Flux image automation |
 | Fork tag (`127.0.0.1:30500/*`) and its recipe (`trivy/patched-images/<name>/Dockerfile`) | Manifests + `trivy/` | **Reconcile scanner** tasks, worked by the `#~upgrade` specialist | Dependabot (ignored; it can't reach the LAN registry anyway) |
+| Things installed from GitHub releases, not images (FreshRSS extensions) | The pin in this repo, listed in `trivy/release-watch.yaml` | **Release watch** tasks (weekly, in the cve-scanner's `notify` step), worked by the k8s agent | Dependabot, Trivy (can't see them) |
 | Helm chart version | `HelmRelease.spec.chart.spec.version` range | **Flux**, inside the range | Dependabot (can't read Flux HelmReleases) |
 | Everything running | — | **Trivy, audit only** | — |
 
@@ -119,7 +120,7 @@ hours, majors wait), or still by hand where an app isn't in `.github/dependabot.
 |---|---|---|
 | `indi-allsky-web` (allsky) | Must match the indi-allsky version on the camera Pi | Weekly patch rebuild at the same upstream commit (no coupling), then one shared version pin both sides follow: tm `bd73ad88` |
 | `isfdb-mirror` (isfdb-adapter) | Built on the Mac and pushed to the local registry; predates CI | CI to GHCR + Flux automation: tm `48040ef7` |
-| FreshRSS extensions (`Af_Readability`, pinned by version and sha256 in `freshrss/extensions-install/install.php`; `WallabagButton`, installed by hand) | Release zips from GitHub, not images, so neither Dependabot nor the CVE scan sees them | A check that files a task on a new release: tm `e69d1392` |
+| FreshRSS extensions (`Af_Readability`, pinned by version and sha256 in `freshrss/extensions-install/install.php`; `WallabagButton`, installed by hand) | Release zips from GitHub, not images, so neither Dependabot nor the CVE scan sees them | In place since 2026-12-30 (tm `e69d1392`): the weekly cve-scanner's release watch (`trivy/release-watch.yaml`) files an `Update <name> to <version>` task on a new release, and the k8s agent does the update. `WallabagButton` gets pinned in `install.php` too at its next release (the task says so) |
 | Third-party apps not yet in `.github/dependabot.yml` | Not moved yet | tm `da4822f8`, a few at a time |
 
 Predbat was "bump by hand, on purpose" because it releases several times a week and drives the
@@ -187,6 +188,7 @@ keep them in step:
 | `Replace EOL base of <image>` | The image's OS is end-of-life | EOL distros publish no advisories, so a clean CVE count means nothing |
 | `Upgrade k3s ...` (`#~k3s-upgrade`) | `rancher/*` images have CVEs | One task for all bundled images; human-scheduled |
 | `CVE scanner could not scan N image(s)` (`#~health`) | Any image no pass could read | Tasks for unscanned images are kept open, never closed on missing data |
+| `Update <name> to <version>` (`<cli.release-watch`) | An entry in `trivy/release-watch.yaml` has a newer GitHub release than the one we run | One per entry; closed once we run the newest. `Release watch could not check N item(s)` (`#~health`) is filed when a check fails |
 | `<cli.reconcile-scanner` tasks | Upstream of a fork has caught up, or a newer tag improves on it | See "A fork's lifecycle" |
 
 At most 25 new tasks per run, worst first (sized to the orchestrator's ~7 upgrade/health tasks a night); the rest wait for next week (the Discord summary says

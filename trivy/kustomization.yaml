@@ -8,3 +8,6 @@ configMapGenerator:
   - name: trivy-patched-images
     files:
       - patched-images.yaml
+  - name: trivy-release-watch
+    files:
+      - release-watch.yaml

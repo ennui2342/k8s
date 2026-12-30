@@ -1339,6 +1339,112 @@ data:
             if wl is not None and wl not in tracked:
                 close_reconcile(t, 'workload no longer in patched-images.yaml (fork retired)')
 
+    # --- Release watch: things we run from GitHub releases, not images ---
+    # Neither Dependabot nor trivy sees these (FreshRSS extensions, tm e69d1392).
+    # One task per entry of release-watch.yaml with a newer release. An entry
+    # that can't be checked files a task too: not checked is not up to date.
+    RELEASE_WATCH_PATH = '/release-watch/release-watch.yaml'
+    WATCH_FAILED_PREFIX = 'Release watch could not check '
+
+    def release_version(tag):
+        m = re.match(r'^v?(\d+(?:\.\d+)*)$', tag)
+        if not m:
+            return None
+        parts = [int(x) for x in m.group(1).split('.')]
+        while len(parts) > 1 and parts[-1] == 0:
+            parts.pop()  # 1.0 == 1.0.0
+        return tuple(parts)
+
+    def kubectl_json(*args):
+        return json.loads(subprocess.run(['kubectl', 'get', *args, '-o', 'json'],
+                                         capture_output=True, text=True, check=True).stdout)
+
+    def running_version(entry):
+        src = entry.get('version_from')
+        if not src:
+            return str(entry['version'])
+        dep = kubectl_json('deployment', src['deployment'], '-n', src['namespace'])
+        cm_name = next(v['configMap']['name'] for v in dep['spec']['template']['spec']['volumes']
+                       if v['name'] == src['volume'])
+        cm = kubectl_json('configmap', cm_name, '-n', src['namespace'])
+        return re.search(src['pattern'], cm['data'][src['file']]).group(1)
+
+    def newest_release(repo):
+        r = subprocess.run(['curl', '-sSfL', '--retry', '3', '--max-time', '30',
+                            f'https://api.github.com/repos/{repo}/releases?per_page=100'],
+                           capture_output=True, text=True, check=True)
+        found = [(release_version(x['tag_name']), x) for x in json.loads(r.stdout)
+                 if not x['draft'] and not x['prerelease']]
+        found = [f for f in found if f[0]]
+        if not found:
+            raise ValueError('no release with a version number')
+        return max(found, key=lambda f: f[0])
+
+    watch_tasks = [t for t in existing_tasks if '<cli.release-watch' in t.get('text', '')]
+    watch_failed = []
+    try:
+        watch_entries = yaml.safe_load(open(RELEASE_WATCH_PATH)) or []
+    except Exception as e:
+        print(f'Release watch: cannot read {RELEASE_WATCH_PATH}: {e}', file=sys.stderr)
+        watch_entries = []
+        watch_failed.append(f'release-watch.yaml: {type(e).__name__}')
+    for entry in watch_entries:
+        name = entry.get('name', '?')
+        try:
+            running = running_version(entry)
+            running_key = release_version(running)
+            if running_key is None:
+                raise ValueError(f'running version {running!r} is not a version number')
+            newest_key, release = newest_release(entry['repo'])
+        except Exception as e:
+            detail = (getattr(e, 'stderr', None) or str(e)).strip()
+            print(f'Release watch: {name} NOT checked: {type(e).__name__}: {detail}', file=sys.stderr)
+            watch_failed.append(f'{name}: {type(e).__name__}')
+            continue
+        newest = release['tag_name']
+        print(f'Release watch: {name} runs {running}, newest release {newest}')
+        prefix = f'Update {name} to '
+        existing = find_task(prefix, watch_tasks)
+        if newest_key <= running_key:
+            if existing and existing.get('status') in ('open', 'wait'):
+                if update_task(existing['id'], set_status(existing['text'] + f'\n* Resolved: running {running}, the newest release', 'closed')):
+                    closed_findings.append(f'{name}: running {running}')
+            continue
+        marker = f'* NewestRelease: {newest}'
+        text = (f"{prefix}{newest} !3 #~upgrade +cli.claude-code.k8s <cli.release-watch\n"
+                f"* Running {running}; {newest} was released {release['published_at'][:10]}: {release['html_url']}\n"
+                f"* Read the release notes of every version in between. Unless one is a security fix, wait "
+                f"until the release is 7 days old (our usual cooldown).\n"
+                f"* How: {entry.get('update', 'see trivy/release-watch.yaml').strip()}\n"
+                f"* To skip this release, set §wait: a closed task is filed again next Monday.\n"
+                f"{marker}")
+        if existing is None:
+            if create_task(text):
+                new_findings.append(f'{name}: {running} -> {newest} released')
+        elif marker in existing['text'].split('\n'):
+            print(f'Skipping {name}: already tracked in {existing["id"]} ({existing.get("status")})')
+        else:
+            # Newer again. Open: rewrite. §wait or claimed: keep its triage, add the news.
+            if existing.get('status') != 'open':
+                text = existing['text'] + f"\n* Newer again: {release['html_url']}, re-check the triage\n{marker}"
+            if update_task(existing['id'], text):
+                updated_findings.append(f'{name}: {newest} released')
+
+    failed_task = find_task(WATCH_FAILED_PREFIX, watch_tasks)
+    if watch_failed:
+        if failed_task is None:
+            if create_task(f"{WATCH_FAILED_PREFIX}{len(watch_failed)} item(s) for new releases !3 #~health "
+                           f"+cli.claude-code.k8s <cli.release-watch\n"
+                           f"* A new release of these would go unnoticed. See the cve-scanner Job's notify log "
+                           f"and trivy/release-watch.yaml.\n"
+                           + '\n'.join(f'* {f}' for f in watch_failed)):
+                new_findings.append(f'{len(watch_failed)} item(s) could not be checked for new releases')
+        else:
+            print(f'Release watch failures already tracked in {failed_task["id"]}')
+    elif failed_task and failed_task.get('status') in ('open', 'wait'):
+        if update_task(failed_task['id'], set_status(failed_task['text'] + '\n* Resolved: everything was checked this run', 'closed')):
+            closed_findings.append('release watch checks everything again')
+
     # --- Discord summary: what changed this run, not everything outstanding ---
     # Confirmed live 2026-08-03: the old version listed every currently-vulnerable
     # image every week regardless of whether anything was new, making the message
@@ -1355,7 +1461,7 @@ data:
             lines.append(f'\n🆕 New ({len(new_findings)}):')
             lines += [f'• {f}' for f in new_findings]
         if updated_findings:
-            lines.append(f'\n♻️ CVE set changed ({len(updated_findings)}):')
+            lines.append(f'\n♻️ Updated ({len(updated_findings)}):')
             lines += [f'• {f}' for f in updated_findings]
         if closed_findings:
             lines.append(f'\n✅ Closed ({len(closed_findings)}):')
@@ -1526,6 +1632,8 @@ spec:
               mountPath: /scripts
             - name: patched-images
               mountPath: /config
+            - name: release-watch
+              mountPath: /release-watch
           volumes:
           - name: report
             emptyDir: {}
@@ -1538,6 +1646,9 @@ spec:
           - name: patched-images
             configMap:
               name: trivy-patched-images
+          - name: release-watch
+            configMap:
+              name: trivy-release-watch
           - name: cache
             persistentVolumeClaim:
               claimName: trivy-cache-pvc
