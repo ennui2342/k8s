@@ -109,6 +109,23 @@ function installExtension(): void {
 	echo FOLDER . ' ' . VERSION . " installed\n";
 }
 
+/**
+ * When config.php is briefly missing (about monthly here), FreshRSS silently restores it from
+ * config.php.bak.php. A copy from before the switch-on would turn the extension off again.
+ */
+function refreshRestoreCopy(array $config): void {
+	$copy = CONFIG . '.bak.php';
+	$restored = is_file($copy) ? include $copy : null;
+	if (is_array($restored) && isset($restored[FEEDS_KEY])) {
+		return;
+	}
+	copy(CONFIG, $copy);
+	if ((include $copy) !== $config) {
+		throw new RuntimeException($copy . ' does not read back');
+	}
+	echo "restore copy brought up to date\n";
+}
+
 function switchOn(): void {
 	if (!is_file(CONFIG)) {
 		echo 'user ' . USER . " does not exist yet, nothing to switch on (restart the pod once it does)\n";
@@ -120,6 +137,7 @@ function switchOn(): void {
 	}
 	if (isset($config[FEEDS_KEY])) {
 		echo "already set up once, user settings left alone\n";
+		refreshRestoreCopy($config);
 		return;
 	}
 
@@ -142,6 +160,7 @@ function switchOn(): void {
 	chgrp($tmp, filegroup(CONFIG));
 	chmod($tmp, fileperms(CONFIG) & 0777);
 	rename($tmp, CONFIG);
+	refreshRestoreCopy($config);
 	echo 'switched on for ' . USER . ', feeds ' . implode(', ', array_keys(FEEDS)) . "\n";
 }
 
