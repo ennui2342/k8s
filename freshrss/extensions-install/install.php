@@ -8,6 +8,8 @@
  * 2. Once only, switches it on for USER and FEEDS. "Once" = the user has no FEEDS_KEY attribute yet, so
  *    later changes in the FreshRSS settings pages are never overwritten. To change the feeds, use
  *    those pages, not this file.
+ * 3. Once only, replaces the first choice of feeds (PREVIOUS_FEEDS) with FEEDS, if it is still in place.
+ *    "Once" = the backup it takes first (BEFORE_FEEDS_CHANGE) does not exist yet.
  *
  * Any failure exits non-zero: the pod stays in Init and the usual pod alerts fire.
  */
@@ -23,8 +25,12 @@ const EXTENSIONS = '/var/www/FreshRSS/extensions';
 const USER = 'ennui2342';
 const CONFIG = '/var/www/FreshRSS/data/users/' . USER . '/config.php';
 const FEEDS_KEY = 'ext_af_readability_feeds';
-// 20 Clarkesworld, 113 Lightspeed, 114 Uncanny: their feeds only carry teasers.
-const FEEDS = [20 => true, 113 => true, 114 => true];
+// Chosen for rsscast (tm ce31539d): 112 Anthropic Engineering Blog, 111 Anthropic News,
+// 38 Asking the Wrong Questions, 3 Silicon Valley Product Group.
+const FEEDS = [3 => true, 38 => true, 111 => true, 112 => true];
+// The first choice, 2026-12-30 (tm 58e36cd8): 20 Clarkesworld, 113 Lightspeed, 114 Uncanny.
+const PREVIOUS_FEEDS = [20 => true, 113 => true, 114 => true];
+const BEFORE_FEEDS_CHANGE = CONFIG . '.before-feeds-ce31539d.php';
 
 set_error_handler(static function (int $no, string $message, string $file, int $line): bool {
 	if (!(error_reporting() & $no)) {
@@ -109,14 +115,41 @@ function installExtension(): void {
 	echo FOLDER . ' ' . VERSION . " installed\n";
 }
 
+/** Whether this config still has the first choice of feeds. */
+function hasPreviousFeeds(array $config): bool {
+	return json_decode((string)($config[FEEDS_KEY] ?? ''), true) == PREVIOUS_FEEDS;
+}
+
+/** FreshRSS keeps its own config.php.bak.php, but overwrites it on every save. */
+function backUpConfig(string $backup): void {
+	copy(CONFIG, $backup);
+	chmod($backup, 0660);
+	chgrp($backup, 'www-data');
+}
+
+/** Same format and same replace-by-rename as Minz_Configuration::save(). */
+function saveConfig(array $config): void {
+	$tmp = CONFIG . '.tmp.php';
+	file_put_contents($tmp, "<?php\nreturn " . var_export($config, true) . ';', LOCK_EX);
+	if ((include $tmp) !== $config) {
+		throw new RuntimeException('the new config does not read back');
+	}
+	chown($tmp, fileowner(CONFIG));
+	chgrp($tmp, filegroup(CONFIG));
+	chmod($tmp, fileperms(CONFIG) & 0777);
+	rename($tmp, CONFIG);
+}
+
 /**
  * When config.php is briefly missing (about monthly here), FreshRSS silently restores it from
- * config.php.bak.php. A copy from before the switch-on would turn the extension off again.
+ * config.php.bak.php. A copy from before the switch-on would turn the extension off again,
+ * and one from before the change of feeds would bring the first choice back.
  */
 function refreshRestoreCopy(array $config): void {
 	$copy = CONFIG . '.bak.php';
 	$restored = is_file($copy) ? include $copy : null;
-	if (is_array($restored) && isset($restored[FEEDS_KEY])) {
+	if (is_array($restored) && isset($restored[FEEDS_KEY])
+		&& (!hasPreviousFeeds($restored) || hasPreviousFeeds($config))) {
 		return;
 	}
 	copy(CONFIG, $copy);
@@ -135,31 +168,26 @@ function switchOn(): void {
 	if (!is_array($config)) {
 		throw new RuntimeException(CONFIG . ' does not return an array');
 	}
+	if (hasPreviousFeeds($config) && !is_file(BEFORE_FEEDS_CHANGE)) {
+		backUpConfig(BEFORE_FEEDS_CHANGE);
+		$config[FEEDS_KEY] = json_encode(FEEDS, JSON_THROW_ON_ERROR);
+		saveConfig($config);
+		refreshRestoreCopy($config);
+		echo 'feeds changed to ' . implode(', ', array_keys(FEEDS)) . "\n";
+		return;
+	}
 	if (isset($config[FEEDS_KEY])) {
 		echo "already set up once, user settings left alone\n";
 		refreshRestoreCopy($config);
 		return;
 	}
 
-	// FreshRSS keeps its own config.php.bak.php, but overwrites it on every save.
-	$backup = CONFIG . '.before-af-readability.php';
-	copy(CONFIG, $backup);
-	chmod($backup, 0660);
-	chgrp($backup, 'www-data');
+	backUpConfig(CONFIG . '.before-af-readability.php');
 
 	$config['extensions_enabled']['Af_Readability'] = true;
 	$config[FEEDS_KEY] = json_encode(FEEDS, JSON_THROW_ON_ERROR);
 
-	// Same format and same replace-by-rename as Minz_Configuration::save().
-	$tmp = CONFIG . '.tmp.php';
-	file_put_contents($tmp, "<?php\nreturn " . var_export($config, true) . ';', LOCK_EX);
-	if ((include $tmp) !== $config) {
-		throw new RuntimeException('the new config does not read back');
-	}
-	chown($tmp, fileowner(CONFIG));
-	chgrp($tmp, filegroup(CONFIG));
-	chmod($tmp, fileperms(CONFIG) & 0777);
-	rename($tmp, CONFIG);
+	saveConfig($config);
 	refreshRestoreCopy($config);
 	echo 'switched on for ' . USER . ', feeds ' . implode(', ', array_keys(FEEDS)) . "\n";
 }

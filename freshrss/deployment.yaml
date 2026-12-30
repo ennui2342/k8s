@@ -26,7 +26,7 @@ spec:
                   - key: node-role.kubernetes.io/control-plane
                     operator: DoesNotExist
       initContainers:
-        # Installs the pinned Af_Readability extension (full text for teaser-only feeds) and switches it
+        # Installs the pinned Af_Readability extension (full text for chosen feeds) and switches it
         # on once; see extensions-install/install.php. Same image as freshrss, for its PHP.
         - name: install-extensions
           image: 127.0.0.1:30500/freshrss:1.31.0-patched-20261221
