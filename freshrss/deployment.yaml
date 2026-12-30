@@ -25,6 +25,27 @@ spec:
                 matchExpressions:
                   - key: node-role.kubernetes.io/control-plane
                     operator: DoesNotExist
+      initContainers:
+        # Installs the pinned Af_Readability extension (full text for teaser-only feeds) and switches it
+        # on once; see extensions-install/install.php. Same image as freshrss, for its PHP.
+        - name: install-extensions
+          image: 127.0.0.1:30500/freshrss:1.31.0-patched-20261221
+          imagePullPolicy: IfNotPresent
+          command: ["php", "/install/install.php"]
+          resources:
+            requests:
+              cpu: 50m
+              memory: 64Mi
+            limits:
+              memory: 256Mi
+          volumeMounts:
+            - name: data
+              mountPath: /var/www/FreshRSS/data
+            - name: extensions
+              mountPath: /var/www/FreshRSS/extensions
+            - name: extensions-install
+              mountPath: /install
+              readOnly: true
       containers:
         - name: freshrss
           image: 127.0.0.1:30500/freshrss:1.31.0-patched-20261221
@@ -73,3 +94,6 @@ spec:
         - name: php-security
           configMap:
             name: freshrss-php-security
+        - name: extensions-install
+          configMap:
+            name: freshrss-extensions-install

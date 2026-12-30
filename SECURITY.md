@@ -119,6 +119,7 @@ hours, majors wait), or still by hand where an app isn't in `.github/dependabot.
 |---|---|---|
 | `indi-allsky-web` (allsky) | Must match the indi-allsky version on the camera Pi | Weekly patch rebuild at the same upstream commit (no coupling), then one shared version pin both sides follow: tm `bd73ad88` |
 | `isfdb-mirror` (isfdb-adapter) | Built on the Mac and pushed to the local registry; predates CI | CI to GHCR + Flux automation: tm `48040ef7` |
+| FreshRSS extensions (`Af_Readability`, pinned by version and sha256 in `freshrss/extensions-install/install.php`; `WallabagButton`, installed by hand) | Release zips from GitHub, not images, so neither Dependabot nor the CVE scan sees them | A check that files a task on a new release: tm `e69d1392` |
 | Third-party apps not yet in `.github/dependabot.yml` | Not moved yet | tm `da4822f8`, a few at a time |
 
 Predbat was "bump by hand, on purpose" because it releases several times a week and drives the

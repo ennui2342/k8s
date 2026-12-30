@@ -10,3 +10,10 @@ resources:
   - freshrss-secret.yaml
   - constants-configmap.yaml
   - php-security-configmap.yaml
+configMapGenerator:
+  # Run by the install-extensions initContainer. Hash suffix kept: a change (e.g. a new
+  # extension version) rolls the pod by itself.
+  - name: freshrss-extensions-install
+    namespace: freshrss
+    files:
+      - extensions-install/install.php
