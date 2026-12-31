@@ -183,6 +183,15 @@ is public only if it explicitly names `public`/`publictls`. See RUNBOOK's "Route
 4. **This directory must be sufficient to rebuild the cluster from scratch.** See `RUNBOOK.md`.
 5. **Inactive or experimental manifests** are kept locally but `.gitignore`d until cleaned up.
 6. **Keep `RUNBOOK.md` up to date** as the cluster evolves — update it whenever a new secret, bootstrap step, or post-rebuild check is added.
+7. **Keep the project folder at `origin/main`, at the start and end of every k8s session or run.**
+   `~/projects/k8s` is a clean copy that sessions start in, never a place to edit; work in a worktree.
+   The launcher and the agent dispatcher deliberately don't update this folder (only a k8s session
+   may change it), so it's on you: run `git -C ~/projects/k8s pull --ff-only` **first**, before
+   investigating, and again **after pushing to `main`**. If the first pull changed `CLAUDE.md`,
+   `LINT.md` or another doc you rely on, re-read it, since the copy you were started with is old.
+   Flux's image automation commits here many times a day, so the folder falls behind even when no
+   one has pushed. If it refuses, don't stash, reset or force: say what's in the way and leave it
+   for Mark. (On 2026-12-31 it was 216 commits behind, tm `d8d320c4`.)
 
 ## Secrets Management
 
