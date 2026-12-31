@@ -14,6 +14,10 @@ spec:
     metadata:
       labels:
         app: opsimath-worker
+      annotations:
+        # Bump when opsimath-secrets changes: envFrom is read only at container
+        # start, so a Secret edit alone never reaches the pod.
+        checksum/secrets: "2026-12-31-1" # added GOOGLE_BOOKS_API_KEY (tm 5a36a940)
     spec:
       affinity:
         nodeAffinity:

@@ -1060,6 +1060,7 @@ repo, never committed anywhere) — it decrypts `config/credentials.yml.enc`, wh
 `opsimath/opsimath-secret.yaml`'s `RAILS_MASTER_KEY` from that same local file (read it directly
 into the SOPS-encrypt step, never echo it to a terminal or intermediate file) — `APP_DATABASE_PASSWORD`
 can just be freshly generated, it only needs to match what's set on the bundled Postgres instance.
+`DISCORD_WEBHOOK` and `GOOGLE_BOOKS_API_KEY` come from `~/projects/opsimath/.env`.
 
 **Postgres 18 gotcha, confirmed live 2026-08-05 (same one opsimath's own `docker-compose.yml`
 already documents):** if the `opsimath-db` pod's *first-ever* boot gets interrupted mid-`initdb`
