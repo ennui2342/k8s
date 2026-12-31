@@ -1160,6 +1160,11 @@ scheduled jobs share one process, so there's one Deployment and never more than 
   (mode 777) before first apply, same as mg-reporting. On a rebuild they already exist. Losing
   `rsscast-data` costs a few nights of audio; the database holds the listening history.
 - **Secret:** values come from `~/projects/rsscast/.env` (names in CLAUDE.md's secrets list).
+- **Changing `DATABASE_PASSWORD`:** Postgres reads the secret only when it first creates its
+  database, so changing the secret alone locks the server out. Run
+  `ALTER ROLE rsscast PASSWORD '...'` with the old password, then straight away push the new secret
+  with a `checksum/secrets` bump. Pass the values on stdin, never as arguments, and keep clear of
+  the :07 collection.
 - **Settings aren't in git.** A new, empty database collects nothing until rsscast loads its sources
   through the API (`script/load-settings` in its repo).
 - **Check it:** `curl https://rsscast.tail611131.ts.net/ready` from the tailnet, and

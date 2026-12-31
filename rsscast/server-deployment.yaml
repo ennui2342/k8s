@@ -32,7 +32,7 @@ spec:
         app: rsscast-server
       annotations:
         # Bump when rsscast-secrets changes: envFrom is read only at container start.
-        checksum/secrets: "2026-12-31-1"
+        checksum/secrets: "2026-12-31-2"
     spec:
       affinity:
         nodeAffinity:
