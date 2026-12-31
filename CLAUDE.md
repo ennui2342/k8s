@@ -192,6 +192,14 @@ is public only if it explicitly names `public`/`publictls`. See RUNBOOK's "Route
    Flux's image automation commits here many times a day, so the folder falls behind even when no
    one has pushed. If it refuses, don't stash, reset or force: say what's in the way and leave it
    for Mark. (On 2026-12-31 it was 216 commits behind, tm `d8d320c4`.)
+8. **Clean up finished worktrees at the end of every k8s session or run.** This is the repo's side of
+   the global "Finish what you start" rule: the weekly `cleanup-sweep` (agents repo) skips k8s, so
+   the k8s agent does it. Remove your own worktree and branch by hand once your work is on `main`,
+   then, from `~/projects/k8s`, run `python3 worktree-cleanup/clean.py` (`--dry-run` to look
+   first). It clears what others left, mainly the `bridge-cse_...` worktree the Remote Control host
+   makes per session, which that session can't remove while it's running in it. It removes only
+   worktrees that are in `origin/main`, clean, unlocked, with no Claude session in them and idle for
+   a day, never by force, and prints why it kept the rest. Leave those unless they're yours.
 
 ## Secrets Management
 
@@ -527,6 +535,7 @@ trivy/            — Weekly CVE scanner CronJob; patched-images.yaml tracks cus
 wallabag/         — Self-hosted read-it-later app (Readwise Reader evaluation, phase 1): deployment, data/images PVCs, internal + Tailscale ingress, secret
 webdav/           — hacdias/webdav deployment, PV/PVC, service, internal ingress, Tailscale Funnel ingress, config secret (Zotero PDF sync)
 website/          — nginx/PHP StatefulSet, configmaps, ingress; site/index.html is the landing page source (configMapGenerator)
+worktree-cleanup/ — clean.py, run on the Mac at the end of each k8s session: removes finished worktrees and their branches (GitOps Principle 8); no manifests
 ```
 
 ## Orienting a New Claude Instance
