@@ -50,7 +50,7 @@ spec:
         # The entrypoint's db:prepare exits if Postgres isn't up yet, which after a
         # whole-cluster restart would be a crash loop and an alert for nothing.
         - name: wait-for-db
-          image: ghcr.io/ennui2342/rsscast-server:1.20261231.8 # {"$imagepolicy": "flux-system:rsscast-server"}
+          image: ghcr.io/ennui2342/rsscast-server:1.20261231.9 # {"$imagepolicy": "flux-system:rsscast-server"}
           imagePullPolicy: IfNotPresent
           command: ["sh", "-c", "until pg_isready -h rsscast-db -U rsscast -d postgres; do sleep 3; done"]
           resources:
@@ -64,7 +64,7 @@ spec:
           # Built by rsscast's own CI; flux-system/rsscast-image-automation.yaml
           # moves the tag through the marker. Default ENTRYPOINT and CMD: the
           # entrypoint runs db:prepare before the server.
-          image: ghcr.io/ennui2342/rsscast-server:1.20261231.8 # {"$imagepolicy": "flux-system:rsscast-server"}
+          image: ghcr.io/ennui2342/rsscast-server:1.20261231.9 # {"$imagepolicy": "flux-system:rsscast-server"}
           imagePullPolicy: IfNotPresent
           ports:
             - containerPort: 3000
