@@ -207,6 +207,7 @@ filing or posting, for testing changes against a real scan.
 | indi-allsky-web never rebuilt (Pi coupling) | `bd73ad88` |
 | Most third-party image tags still bumped by hand | `da4822f8` |
 | OS packages inside indi-allsky-web and isfdb-mirror (apt/apk) still have no owner: Dependabot moves only the `FROM` line, and a cached build doesn't re-run the package layer (birdbox's ffmpeg, 2026-12-07). The weekly no-cache rebuild in "Who updates what" (`23b7de0d`) is in place for birdbox, home-energy, tm, mg-reporting, opsimath and allsky-meteors (their tasks closed 2026-12-11/12); these two get it once they build in CI | indi-allsky-web `bd73ad88`, isfdb-adapter `48040ef7` |
+| rsscast's `build.yml` is started by hand only and has no `patch_rebuild` input, so merged Dependabot updates and OS package fixes don't reach the cluster | `0ff749f5` |
 | Flux reports an app deployed once applied, even if it then crash-loops (every Kustomization is `wait: false`) | `7c0c5922` |
 
 ## Adding a new app

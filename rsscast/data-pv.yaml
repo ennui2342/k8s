@@ -1,0 +1,35 @@
+# Packages (audio + images) made by the night worker on the Mac, at /data/packages.
+# The app prunes them itself. Losing them costs a few nights of audio, nothing more.
+#
+# NAS dir /mnt/md0/k8s/rsscast-data created by hand (mode 777, so uid 1000 can
+# write) before first apply.
+apiVersion: v1
+kind: PersistentVolume
+metadata:
+  name: rsscast-data-pv
+spec:
+  accessModes: ["ReadWriteOnce"]
+  capacity:
+    storage: 10Gi
+  claimRef:
+    name: rsscast-data
+    namespace: rsscast
+  persistentVolumeReclaimPolicy: Retain
+  storageClassName: nfs-client
+  volumeMode: Filesystem
+  nfs:
+    path: /mnt/md0/k8s/rsscast-data
+    server: 192.168.0.76
+---
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: rsscast-data
+  namespace: rsscast
+spec:
+  volumeName: rsscast-data-pv
+  accessModes: ["ReadWriteOnce"]
+  storageClassName: nfs-client
+  resources:
+    requests:
+      storage: 10Gi

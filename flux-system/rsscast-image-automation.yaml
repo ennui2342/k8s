@@ -1,0 +1,53 @@
+---
+# Watch ghcr.io/ennui2342/rsscast-server for new 1.YYYYMMDD.RUN tags (server Deployment, ./rsscast).
+# Public package (code only, no secrets, articles or audio) - no pull credential needed.
+apiVersion: image.toolkit.fluxcd.io/v1
+kind: ImageRepository
+metadata:
+  name: rsscast-server
+  namespace: flux-system
+spec:
+  image: ghcr.io/ennui2342/rsscast-server
+  interval: 5m
+---
+apiVersion: image.toolkit.fluxcd.io/v1
+kind: ImagePolicy
+metadata:
+  name: rsscast-server
+  namespace: flux-system
+spec:
+  imageRepositoryRef:
+    name: rsscast-server
+  policy:
+    semver:
+      range: ">=1.0.0"
+---
+apiVersion: image.toolkit.fluxcd.io/v1
+kind: ImageUpdateAutomation
+metadata:
+  name: rsscast-server
+  namespace: flux-system
+spec:
+  interval: 5m
+  sourceRef:
+    kind: GitRepository
+    name: flux-system
+  git:
+    checkout:
+      ref:
+        branch: main
+    commit:
+      author:
+        email: fluxcdbot@users.noreply.github.com
+        name: Flux
+      messageTemplate: |
+        chore: update rsscast image tag(s)
+
+        {{range .Changed.Changes -}}
+        - {{.OldValue}} -> {{.NewValue}}
+        {{end -}}
+    push:
+      branch: main
+  update:
+    path: ./rsscast
+    strategy: Setters

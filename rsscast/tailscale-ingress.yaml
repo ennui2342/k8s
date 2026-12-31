@@ -1,0 +1,17 @@
+# The only way in: https://rsscast.tail611131.ts.net (tailnet only). Never add a
+# Traefik ingress or a Funnel annotation: it serves other people's articles.
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: rsscast-ts
+  namespace: rsscast
+spec:
+  ingressClassName: tailscale
+  defaultBackend:
+    service:
+      name: rsscast-server
+      port:
+        number: 80
+  tls:
+    - hosts:
+        - rsscast

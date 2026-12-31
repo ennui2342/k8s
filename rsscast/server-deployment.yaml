@@ -1,0 +1,114 @@
+apiVersion: v1
+kind: Service
+metadata:
+  name: rsscast-server
+  namespace: rsscast
+spec:
+  type: ClusterIP
+  selector:
+    app: rsscast-server
+  ports:
+    - port: 80
+      targetPort: http
+      name: http
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: rsscast-server
+  namespace: rsscast
+spec:
+  # Only ever 1: Puma also runs Solid Queue's scheduler and workers
+  # (SOLID_QUEUE_IN_PUMA, set in the image), so there is no worker Deployment.
+  replicas: 1
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      app: rsscast-server
+  template:
+    metadata:
+      labels:
+        app: rsscast-server
+      annotations:
+        # Bump when rsscast-secrets changes: envFrom is read only at container start.
+        checksum/secrets: "2026-12-31-1"
+    spec:
+      affinity:
+        nodeAffinity:
+          preferredDuringSchedulingIgnoredDuringExecution:
+            - weight: 100
+              preference:
+                matchExpressions:
+                  - key: node-role.kubernetes.io/control-plane
+                    operator: DoesNotExist
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 1000
+        runAsGroup: 1000
+      initContainers:
+        # The entrypoint's db:prepare exits if Postgres isn't up yet, which after a
+        # whole-cluster restart would be a crash loop and an alert for nothing.
+        - name: wait-for-db
+          image: ghcr.io/ennui2342/rsscast-server:1.20261230.3 # {"$imagepolicy": "flux-system:rsscast-server"}
+          imagePullPolicy: IfNotPresent
+          command: ["sh", "-c", "until pg_isready -h rsscast-db -U rsscast -d postgres; do sleep 3; done"]
+          resources:
+            requests:
+              cpu: 10m
+              memory: 32Mi
+            limits:
+              memory: 128Mi
+      containers:
+        - name: rsscast-server
+          # Built by rsscast's own CI; flux-system/rsscast-image-automation.yaml
+          # moves the tag through the marker. Default ENTRYPOINT and CMD: the
+          # entrypoint runs db:prepare before the server.
+          image: ghcr.io/ennui2342/rsscast-server:1.20261230.3 # {"$imagepolicy": "flux-system:rsscast-server"}
+          imagePullPolicy: IfNotPresent
+          ports:
+            - containerPort: 3000
+              name: http
+          env:
+            - name: DATABASE_HOST
+              value: rsscast-db
+            - name: DATABASE_USERNAME
+              value: rsscast
+            - name: FRESHRSS_URL
+              value: http://freshrss.freshrss.svc.cluster.local
+          envFrom:
+            - secretRef:
+                name: rsscast-secrets
+          volumeMounts:
+            - name: data
+              mountPath: /data
+          # Up to 5 minutes for db:prepare and boot before liveness counts.
+          startupProbe:
+            httpGet:
+              path: /up
+              port: http
+            periodSeconds: 5
+            timeoutSeconds: 5
+            failureThreshold: 60
+          readinessProbe:
+            httpGet:
+              path: /ready
+              port: http
+            periodSeconds: 15
+            timeoutSeconds: 10
+          livenessProbe:
+            httpGet:
+              path: /up
+              port: http
+            periodSeconds: 30
+            timeoutSeconds: 10
+          resources:
+            requests:
+              cpu: 100m
+              memory: 256Mi
+            limits:
+              memory: 768Mi
+      volumes:
+        - name: data
+          persistentVolumeClaim:
+            claimName: rsscast-data

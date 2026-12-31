@@ -228,8 +228,9 @@
   critical: 2
   high: 36
 
-# Also deployed by mg-reporting/StatefulSet/mg-reporting-db and birdbox/StatefulSet/birdbox-db (same image string,
-# so they are covered by this one entry). Bump all three manifests together on a rebase.
+# Also deployed by mg-reporting/StatefulSet/mg-reporting-db, birdbox/StatefulSet/birdbox-db and
+# rsscast/StatefulSet/rsscast-db (same image string, so they are covered by this one entry). Bump all four
+# manifests together on a rebase.
   accepted_residual:
     tracked_by: 62dc36a1
     accepted: "2026-12-11"

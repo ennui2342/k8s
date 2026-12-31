@@ -1,0 +1,43 @@
+# Loki ruler alert for rsscast's own problem reports (tm f90efd2c). Loaded like
+# monitoring/loki-rules-rails.yaml, which also covers rsscast's background jobs
+# failing or not running; the server being down is the default pod alerts' job.
+#
+# The app logs one line per problem, "[Alert] <key>: <message>", behind Rails' own
+# [tags]. The keys are listed in the rsscast repo's server/README.md. A new key needs
+# nothing here.
+#
+# One alert, so one tm task, per key. The message isn't a label, because it varies and
+# would make every report a new alert. tm_agent and tm_recheck_hours are explained in
+# loki-rules-rails.yaml.
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: loki-rules-rsscast
+  namespace: monitoring
+  labels:
+    loki_rule: ""
+data:
+  rsscast.yaml: |
+    groups:
+      - name: rsscast
+        interval: 5m
+        rules:
+          - alert: RsscastAlert
+            # 90m: a failing collection reports hourly, so 1h would clear and re-fire.
+            expr: |
+              sum by (namespace, key) (count_over_time(
+                {namespace="rsscast"}
+                  |= "[Alert] "
+                  | regexp `^(\[[^\]]+\] )*\[Alert\] (?P<key>[a-z0-9-]+): `
+                  | key != ""
+                [90m])) > 0
+            labels:
+              severity: warning
+            annotations:
+              summary: "rsscast: {{ $labels.key }}"
+              description: >-
+                rsscast reported this {{ $value }} time(s) in the last 90 minutes. What the key
+                means is in the rsscast repo's server/README.md. The message, in Grafana Explore
+                (Loki): {namespace="rsscast"} |= "[Alert] {{ $labels.key }}"
+              tm_agent: "cli.claude-code.rsscast"
+              tm_recheck_hours: "2"

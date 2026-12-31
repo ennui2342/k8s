@@ -1,0 +1,94 @@
+# Postgres 18 for rsscast, a copy of opsimath/postgres.yaml (see that file for the
+# reasons: the patched image, no POSTGRES_DB, the /var/lib/postgresql mount and the
+# NFS-tolerant probe timings).
+apiVersion: v1
+kind: Service
+metadata:
+  name: rsscast-db
+  namespace: rsscast
+spec:
+  clusterIP: None
+  selector:
+    app: rsscast-db
+  ports:
+    - port: 5432
+      targetPort: 5432
+      name: postgres
+---
+apiVersion: apps/v1
+kind: StatefulSet
+metadata:
+  name: rsscast-db
+  namespace: rsscast
+spec:
+  serviceName: rsscast-db
+  replicas: 1
+  selector:
+    matchLabels:
+      app: rsscast-db
+  template:
+    metadata:
+      labels:
+        app: rsscast-db
+    spec:
+      affinity:
+        nodeAffinity:
+          preferredDuringSchedulingIgnoredDuringExecution:
+            - weight: 100
+              preference:
+                matchExpressions:
+                  - key: node-role.kubernetes.io/control-plane
+                    operator: DoesNotExist
+      containers:
+        - name: postgres
+          # Same local fork as opsimath-db (tracked once, by image string, in
+          # trivy/patched-images.yaml): bump them together.
+          image: 127.0.0.1:30500/postgres:18.7-trixie-patched-20261221
+          imagePullPolicy: IfNotPresent
+          ports:
+            - containerPort: 5432
+              name: postgres
+          env:
+            # DATABASE_USERNAME in server-deployment.yaml. This image makes it a
+            # superuser, so the app's db:prepare can create its two databases,
+            # rsscast_production and rsscast_production_queue.
+            - name: POSTGRES_USER
+              value: rsscast
+            - name: POSTGRES_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: rsscast-secrets
+                  key: DATABASE_PASSWORD
+          volumeMounts:
+            - name: data
+              mountPath: /var/lib/postgresql
+          readinessProbe:
+            exec:
+              # The "postgres" database exists from initdb on, before the app's own.
+              command: ["pg_isready", "-U", "rsscast", "-d", "postgres"]
+            initialDelaySeconds: 5
+            periodSeconds: 5
+            timeoutSeconds: 15
+            failureThreshold: 6
+          livenessProbe:
+            exec:
+              command: ["pg_isready", "-U", "rsscast", "-d", "postgres"]
+            initialDelaySeconds: 300
+            periodSeconds: 10
+            timeoutSeconds: 15
+            failureThreshold: 6
+          resources:
+            requests:
+              cpu: 100m
+              memory: 256Mi
+            limits:
+              memory: 1Gi
+  volumeClaimTemplates:
+    - metadata:
+        name: data
+      spec:
+        accessModes: ["ReadWriteOnce"]
+        storageClassName: nfs-client
+        resources:
+          requests:
+            storage: 10Gi

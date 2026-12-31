@@ -10,3 +10,4 @@ resources:
   - syslog-receiver.yaml
   - loki-rules-allsky.yaml
   - loki-rules-rails.yaml
+  - loki-rules-rsscast.yaml

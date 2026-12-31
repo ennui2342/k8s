@@ -1,0 +1,38 @@
+# Static Retain PV for the bundled Postgres 18 datadir, same pattern as
+# opsimath/postgres-pv.yaml (LINT.md's storage-durability rule). The PVC has the
+# exact name the StatefulSet's volumeClaimTemplate generates, so it's adopted
+# rather than provisioned dynamically; keep it before postgres.yaml in
+# kustomization.yaml.
+#
+# NAS dir /mnt/md0/k8s/rsscast-db created by hand (mode 777) before first apply:
+# RUNBOOK's "rsscast" section.
+apiVersion: v1
+kind: PersistentVolume
+metadata:
+  name: rsscast-db-pv
+spec:
+  accessModes: ["ReadWriteOnce"]
+  capacity:
+    storage: 10Gi
+  claimRef:
+    name: data-rsscast-db-0
+    namespace: rsscast
+  persistentVolumeReclaimPolicy: Retain
+  storageClassName: nfs-client
+  volumeMode: Filesystem
+  nfs:
+    path: /mnt/md0/k8s/rsscast-db
+    server: 192.168.0.76
+---
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: data-rsscast-db-0
+  namespace: rsscast
+spec:
+  volumeName: rsscast-db-pv
+  accessModes: ["ReadWriteOnce"]
+  storageClassName: nfs-client
+  resources:
+    requests:
+      storage: 10Gi

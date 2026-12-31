@@ -10,6 +10,7 @@ resources:
 - home-energy-image-automation.yaml
 - allsky-meteors-image-automation.yaml
 - birdbox-image-automation.yaml
+- rsscast-image-automation.yaml
 - discord-alert.yaml
 - discord-webhook-secret.yaml
 - discord-relay/relay.yaml

@@ -28,6 +28,7 @@ resources:
   - pvc-usage-monitor.yaml
   - registry.yaml
   - ring-mqtt.yaml
+  - rsscast.yaml
   - solar.yaml
   - syncthing.yaml
   - system-upgrade.yaml

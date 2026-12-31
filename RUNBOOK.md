@@ -1150,6 +1150,23 @@ pod), with `/nestbox` on zephyr's allowlist and a `nestbox` entry in `allsky/zep
   the digest for yesterday if it had any visits. A Discord failure is logged and never stops
   the watcher.
 
+### rsscast
+
+Rails server (source `github.com/ennui2342/rsscast`, `server/`), same CI + Flux image automation
+pattern as birdbox (public image `ghcr.io/ennui2342/rsscast-server:1.YYYYMMDD.RUN`, arm64). Web and
+scheduled jobs share one process, so there's one Deployment and never more than one replica.
+
+- **Static PV dirs:** `/mnt/md0/k8s/rsscast-db` and `/mnt/md0/k8s/rsscast-data`, created by hand
+  (mode 777) before first apply, same as mg-reporting. On a rebuild they already exist. Losing
+  `rsscast-data` costs a few nights of audio; the database holds the listening history.
+- **Secret:** values come from `~/projects/rsscast/.env` (names in CLAUDE.md's secrets list).
+- **Settings aren't in git.** A new, empty database collects nothing until rsscast loads its sources
+  through the API (`script/load-settings` in its repo).
+- **Check it:** `curl https://rsscast.tail611131.ts.net/ready` from the tailnet, and
+  `kubectl logs -n rsscast deploy/rsscast-server | grep CollectJob` after :07.
+- **Alerts:** `RsscastAlert` (its own `[Alert]` lines, `monitoring/loki-rules-rsscast.yaml`), the
+  Rails job alerts below, and the default pod alerts if it's down.
+
 ### indi-allsky (all-sky camera)
 
 `allsky/` is the web/SyncAPI side of indi-allsky, which the garden camera Pi uploads to. The
