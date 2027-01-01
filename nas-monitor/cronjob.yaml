@@ -5,6 +5,7 @@ metadata:
   namespace: monitoring
 spec:
   schedule: "*/15 * * * *"
+  concurrencyPolicy: Forbid
   jobTemplate:
     spec:
       # 3600s, not the repo-standard 604800 (7d): runs every 15 min, mounts no
@@ -13,6 +14,9 @@ spec:
       # week re-firing KubeJobFailed; a persistent failure still re-alerts via
       # fresh Failed Jobs on the */15 schedule. See LINT.md.
       ttlSecondsAfterFinished: 3600
+      # A hung run would otherwise block every later one without an alert
+      # (Forbid skips them). Longest measured run 4 min (2026-12). See LINT.md.
+      activeDeadlineSeconds: 840
       template:
         spec:
           restartPolicy: OnFailure

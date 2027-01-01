@@ -575,6 +575,9 @@ spec:
       # re-firing KubeJobFailed; a persistent failure still re-alerts via fresh
       # Failed Jobs on the */30 schedule. See LINT.md.
       ttlSecondsAfterFinished: 3600
+      # A hung run would otherwise block every later one without an alert
+      # (Forbid skips them). Longest measured run 4 min (2026-12). See LINT.md.
+      activeDeadlineSeconds: 1500
       template:
         spec:
           serviceAccountName: health-monitor

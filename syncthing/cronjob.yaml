@@ -6,14 +6,16 @@ metadata:
 spec:
   schedule: "30 2 * * 1"
   timeZone: Europe/London
+  concurrencyPolicy: Forbid
   jobTemplate:
     spec:
       ttlSecondsAfterFinished: 604800
-      # In the app jobs window (Mon 02:30). Runs take 15-35 min (it walks the
-      # synced folders on NFS), so 1h ends it by 03:30, well inside the window.
+      # In the app jobs window (Mon 02:30). Runs took 38-47 min in December
+      # 2026 and are growing (it walks the synced folders on NFS), so 1h30 ends
+      # it by 04:00, inside the window. (Was 1h until 2027-01-01.)
       # A 5-minute limit set 2026-11-29 without checking that killed the first
       # run (2026-11-30).
-      activeDeadlineSeconds: 3600
+      activeDeadlineSeconds: 5400
       template:
         spec:
           restartPolicy: OnFailure

@@ -16,6 +16,9 @@ spec:
   jobTemplate:
     spec:
       ttlSecondsAfterFinished: 604800
+      # A hung run would otherwise block every later one without an alert
+      # (Forbid skips them). Longest measured run 12 min (2026-12). See LINT.md.
+      activeDeadlineSeconds: 3600
       backoffLimit: 1
       template:
         spec:
