@@ -599,8 +599,51 @@ that table. Added 2026-11-29: the security-updates survey found `allsky-meteors`
 `isfdb-mirror` moving by hand with no recorded reason, Predbat's reason ("releases too often")
 answered by pacing rather than a human gate, and nothing checking any of it.
 
+**Every CronJob must set `activeDeadlineSeconds` and `concurrencyPolicy: Forbid`.** New rule 2027-01-01, for
+sub-daily and daytime jobs too (the schedule rule above already required a deadline overnight). With `Forbid` and no
+deadline, one hung run (a stuck NFS `stat`, an SSH session that never returns) blocks every later run, and nothing
+fails: `KubeJobNotCompleted` only fires after 12 hours. Without `Forbid`, hung runs pile up instead. Found live: no
+deadline on `cluster-health-monitor`, `linkding-task-sync`, `nas-raid-monitor` and `allsky-expire`, and no `Forbid` on
+`nas-raid-monitor` and `syncthing-conflict-monitor`. The worst was `cluster-health-monitor`, the bridge that turns every
+alert into a task. All fixed directly. Value: above the longest measured run with room to spare, and for a sub-daily
+job below its interval where that leaves room. Measure it, don't guess:
+`max_over_time((kube_job_status_completion_time{job_name=~"<name>-.*"} - on(namespace,job_name)
+kube_job_status_start_time{job_name=~"<name>-.*"})[20d:30m])`. Also compare each existing limit with that number, since
+run times grow: `syncthing-conflict-monitor` had reached 47 minutes of its 1h limit, now 1h30.
+
+**Nothing may assume a 90-day Let's Encrypt certificate.** New rule 2027-01-01 (Phase 2 pass). The default ACME
+profile goes to 64-day certificates on 2027-02-10 and 45-day on 2028-02-16
+(<https://letsencrypt.org/2025/12/02/from-90-to-45>). cert-manager's default renews with a third of the lifetime left,
+so it adapts by itself, but a hardcoded `renewBefore` or an alert threshold of 21 days or more would misfire on a healthy
+certificate (15 or more from 2028). Check method: `git grep -nE 'renewBefore|certificate_expiration'`, and `kubectl get
+certificate -A -o json` for a `status.renewalTime` in the past. Compliant 2027-01-01: no `renewBefore` anywhere, both
+certificates renew on time (`zephyr` 2027-01-17, `epigone` 2027-02-21). The expiry alert itself is still to come
+(`d3cc0940`).
+
+**Re-check log, 2027-01-01** (from here on, one dated entry for the whole run instead of a line in every rule). All rules
+above were checked on the rendered Kustomizations, live objects and docs:
+- **Known gaps, ticketed:** resources 15 containers / 14 workloads (`c6e594d0`; the `mdns` `setup` initContainer is off
+  the list); probes 16 / 15 (`cb71bb32`, no change); orphaned PVCs, only the two `resiliosync-*` (`776f5af9`); app
+  NetworkPolicies, none (`eba39725`).
+- **Kubeconfig cert:** 67 days left, so it crosses the 60-day line on 2027-01-08. `9da1734f` raised to `!1`. Master's own
+  copy runs to 2027-11-12, so only the Mac's file needs replacing. Cluster CAs still 2031-05-25.
+- **k3s:** all nodes and both Plans on `v1.36.5+k3s1`, supported to 2027-06-28. Channels: `v1.36` is `v1.36.8+k3s1`,
+  `stable` is `v1.37.4+k3s1` (`c2c2b99f`).
+- **Docs tags:** every fork tag matches, but CLAUDE.md's Predbat tag was one Dependabot bump behind (v10.0.5, running
+  v10.0.6). Fixed. The docs-tag rule covers plain upstream tags quoted in CLAUDE.md too, not only `127.0.0.1:30500/`.
+- **Schedule:** two jobs added since the last audit had no SCHEDULE.md row (`project-audit`, mg-reporting's
+  `check_briefing`). Fixed.
+- **Update owners:** rsscast, new since the last audit, has Dependabot alerts and security updates off (`1a549f6a`).
+  Check those two settings on every repo, not just that `dependabot.yml` exists.
+- **Clean:** TTLs, affinity, ingress class, `Never`, floating tags, all 34 registry images, `patched-images.yaml`,
+  exec-probe timeouts, unreachable manifests, deprecated APIs (only `endpoints` v1), `$imagepolicy` markers, docs
+  coverage.
+- **Open tasks whose premise has gone:** `ea78a8f2` and `0055ea17` asked for chart moves that had already happened, and
+  were closed. Compare each open `Plan ... upgrade` task with the live chart or image version every run.
+
 ## Starter items — not yet verified repo-wide
 
-Empty as of 2026-12-15 (unchanged since 2026-09-01; the 2026-12-15 scan-origin/main rule went straight into Confirmed rules; the 2026-11-15 CA-expiry and doc-image-tag rules, like 2026-11-01's, were concrete enough to go straight into Confirmed rules). The next durable finding (from a future audit's research pass, or from
-any session) seeds this list again. (2026-09-01 audit: the one Phase 2 finding — control-plane
-EOL — was concrete enough to go straight into "Confirmed rules" rather than land here first.)
+- **Every CronJob should have a "never ran" alert, not only a failure one.** Found 2027-01-01: the only Job alerts are
+  `KubeJobFailed` and `KubeJobNotCompleted`, so a CronJob that stops being scheduled or is suspended goes quiet. Ticketed
+  as `540cb3a6`; promote this to a confirmed rule when that lands. Until then, check by hand that each CronJob's
+  `.status.lastSuccessfulTime` is within its interval (all 14 were on 2027-01-01).
