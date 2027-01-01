@@ -1342,6 +1342,47 @@ DeliberateTestFailureJob.perform_now rescue nil'
 Within about 7 minutes it's in Alertmanager and Discord, and the next health-monitor run (every 30 min)
 files the task. Then delete the namespace and close the task (its agent doesn't exist, so nobody else will).
 
+#### CronJobs that stop running (tm 540cb3a6)
+
+The `cronjobs` group in `prometheus/alerting-rules.yaml` covers every CronJob on the cluster, from its
+creation, with no list of names:
+
+| Alert | Fires when |
+|---|---|
+| `CronJobNotSucceeding` | no run has succeeded for longer than the schedule allows: suspended, not being scheduled, or every run fails |
+| `CronJobScheduleNotWatched` | a CronJob's schedule matches none of the patterns below, so nothing would notice it stopping |
+| `CronJobMetricsMissing` | kube-state-metrics exports no CronJobs at all, so the first alert can't fire |
+
+| Schedule | Limit without a success |
+|---|---|
+| hourly or more often (`*/30 * * * *`, `0 * * * *`) | 2.5 hours |
+| daily (`40 2 * * *`) | 27 hours |
+| weekly, on one day (`0 2 * * 1`) | 7.5 days |
+
+Anything else (monthly, every 6 hours, weekdays only) raises `CronJobScheduleNotWatched`: add a pattern
+and its limit to `cronjob:success_age_limit:seconds`, and a case to the tests.
+
+- **A failed daily or weekly run** is `KubeJobFailed`'s task, so this alert stays quiet while that one
+  fires. Leave the failed Job in place (its TTL removes it): deleting it by hand can bring this alert up
+  as well, e.g. for `isfdb-refresh` in a week with no new dump.
+- **A frequent job that fails every time** may never raise `KubeJobFailed`: the next run replaces each
+  failed Job before that rule's 15 minutes are up. This alert is what catches it.
+- **Suspending a CronJob on purpose** for longer than its limit raises the alert. Silence it in
+  Alertmanager for the time you need.
+- **If `cluster-health-monitor` itself stops**, the alert is `critical` but reaches only Discord, since
+  that job is what files the tasks.
+
+**Testing a change:** run the unit tests from the repo root. They need only Docker:
+```sh
+T=$(mktemp -d ~/.promtool.XXXX)
+kubectl create --dry-run=client -o json -f prometheus/alerting-rules.yaml | jq '{groups: .spec.groups}' > $T/rules.yaml
+cp prometheus/alerting-rules_test.yaml $T/
+docker run --rm -v $T:/t -w /t --entrypoint /bin/promtool \
+  "$(grep -A3 'prometheus"' prometheus/helmrelease.yaml | awk -F'"' '/repository: "prometheus"/{getline; print "192.168.0.8:30500/prometheus:"$2}')" \
+  test rules alerting-rules_test.yaml
+rm -r $T
+```
+
 ### Predbat (battery planner)
 
 `predbat/` runs Predbat (springfall2008/batpred) from the community container

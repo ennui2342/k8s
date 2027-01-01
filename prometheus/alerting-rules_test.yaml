@@ -1,0 +1,120 @@
+# promtool unit tests for alerting-rules.yaml's `cronjobs` group. Not applied to the
+# cluster (not in kustomization.yaml). To run: RUNBOOK "CronJobs that stop running".
+# Times are seconds from 0; a job "succeeds" when its series steps to a new time.
+rule_files:
+  - rules.yaml
+evaluation_interval: 1m
+
+tests:
+  - name: frequent jobs
+    interval: 5m
+    input_series:
+      # succeeds every 5 min, forever
+      - series: 'kube_cronjob_info{namespace="a", cronjob="healthy", schedule="*/5 * * * *"}'
+        values: '1x100'
+      - series: 'kube_cronjob_status_last_successful_time{namespace="a", cronjob="healthy"}'
+        values: '0+300x100'
+      # last succeeded at 0
+      - series: 'kube_cronjob_info{namespace="a", cronjob="stopped", schedule="*/5 * * * *"}'
+        values: '1x100'
+      - series: 'kube_cronjob_status_last_successful_time{namespace="a", cronjob="stopped"}'
+        values: '0x100'
+      # the same, with KubeJobFailed firing: still alerts
+      - series: 'kube_cronjob_info{namespace="a", cronjob="failing", schedule="*/30 * * * *"}'
+        values: '1x100'
+      - series: 'kube_cronjob_status_last_successful_time{namespace="a", cronjob="failing"}'
+        values: '0x100'
+      - series: 'kube_job_owner{namespace="a", job_name="failing-1", owner_kind="CronJob", owner_name="failing"}'
+        values: '1x100'
+      - series: 'ALERTS{alertname="KubeJobFailed", alertstate="firing", namespace="a", job_name="failing-1"}'
+        values: '1x100'
+    promql_expr_test:
+      - expr: count(ALERTS{alertname="CronJobNotSucceeding", alertstate="firing"})
+        eval_time: 2h30m
+        exp_samples: []
+      - expr: count by (cronjob, severity) (ALERTS{alertname="CronJobNotSucceeding", alertstate="firing"})
+        eval_time: 3h
+        exp_samples:
+          - {labels: '{cronjob="stopped", severity="warning"}', value: 1}
+          - {labels: '{cronjob="failing", severity="warning"}', value: 1}
+
+  - name: the alert-to-task bridge itself is critical
+    interval: 5m
+    input_series:
+      - series: 'kube_cronjob_info{namespace="monitoring", cronjob="cluster-health-monitor", schedule="*/30 * * * *"}'
+        values: '1x100'
+      - series: 'kube_cronjob_status_last_successful_time{namespace="monitoring", cronjob="cluster-health-monitor"}'
+        values: '0x100'
+    promql_expr_test:
+      - expr: count by (severity) (ALERTS{alertname="CronJobNotSucceeding", alertstate="firing"})
+        eval_time: 3h
+        exp_samples:
+          - {labels: '{severity="critical"}', value: 1}
+
+  - name: daily and weekly jobs
+    interval: 5m
+    input_series:
+      # created at 0, never run
+      - series: 'kube_cronjob_info{namespace="b", cronjob="never", schedule="40 2 * * *"}'
+        values: '1x3000'
+      - series: 'kube_cronjob_created{namespace="b", cronjob="never"}'
+        values: '0x3000'
+      # old CronJob, last succeeded at 0; `created` must not be what counts
+      - series: 'kube_cronjob_info{namespace="b", cronjob="weekly", schedule="0 2 * * 1"}'
+        values: '1x3000'
+      - series: 'kube_cronjob_created{namespace="b", cronjob="weekly"}'
+        values: '-9999999x3000'
+      - series: 'kube_cronjob_status_last_successful_time{namespace="b", cronjob="weekly"}'
+        values: '0x3000'
+      # its failure already has a KubeJobFailed task, until the Job goes at 200h
+      - series: 'kube_cronjob_info{namespace="b", cronjob="failed", schedule="0 2 * * 1"}'
+        values: '1x3000'
+      - series: 'kube_cronjob_status_last_successful_time{namespace="b", cronjob="failed"}'
+        values: '0x3000'
+      - series: 'kube_job_owner{namespace="b", job_name="failed-1", owner_kind="CronJob", owner_name="failed"}'
+        values: '1x2400 stale'
+      - series: 'ALERTS{alertname="KubeJobFailed", alertstate="firing", namespace="b", job_name="failed-1"}'
+        values: '1x2400 stale'
+      # a failed Job in another namespace, same name: must not hide b/weekly
+      - series: 'kube_job_owner{namespace="c", job_name="weekly-1", owner_kind="CronJob", owner_name="weekly"}'
+        values: '1x3000'
+      - series: 'ALERTS{alertname="KubeJobFailed", alertstate="firing", namespace="c", job_name="weekly-1"}'
+        values: '1x3000'
+    promql_expr_test:
+      - expr: count by (cronjob) (ALERTS{alertname="CronJobNotSucceeding", alertstate="firing"})
+        eval_time: 27h
+        exp_samples: []
+      - expr: count by (cronjob) (ALERTS{alertname="CronJobNotSucceeding", alertstate="firing"})
+        eval_time: 28h
+        exp_samples:
+          - {labels: '{cronjob="never"}', value: 1}
+      - expr: count by (cronjob) (ALERTS{alertname="CronJobNotSucceeding", alertstate="firing"})
+        eval_time: 179h
+        exp_samples:
+          - {labels: '{cronjob="never"}', value: 1}
+      - expr: count by (cronjob) (ALERTS{alertname="CronJobNotSucceeding", alertstate="firing"})
+        eval_time: 181h
+        exp_samples:
+          - {labels: '{cronjob="never"}', value: 1}
+          - {labels: '{cronjob="weekly"}', value: 1}
+      - expr: count by (cronjob) (ALERTS{alertname="CronJobNotSucceeding", alertstate="firing"})
+        eval_time: 204h
+        exp_samples:
+          - {labels: '{cronjob="never"}', value: 1}
+          - {labels: '{cronjob="weekly"}', value: 1}
+          - {labels: '{cronjob="failed"}', value: 1}
+
+  - name: unknown schedule, and no metrics
+    interval: 5m
+    input_series:
+      - series: 'kube_cronjob_info{namespace="d", cronjob="monthly", schedule="0 3 1 * *"}'
+        values: '1x12 stale'
+    promql_expr_test:
+      - expr: count by (alertname, cronjob) (ALERTS{alertstate="firing"})
+        eval_time: 30m
+        exp_samples:
+          - {labels: '{alertname="CronJobScheduleNotWatched", cronjob="monthly"}', value: 1}
+      - expr: count by (alertname) (ALERTS{alertstate="firing"})
+        eval_time: 2h
+        exp_samples:
+          - {labels: '{alertname="CronJobMetricsMissing"}', value: 1}

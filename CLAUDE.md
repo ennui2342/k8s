@@ -392,6 +392,10 @@ every PVC reports identical values, since kubelet does a cheap `statfs()` on the
 a real per-directory walk — this is also why `prometheus/alerting-rules.yaml`'s
 `PersistentVolumeFillingUp` is a single cluster-wide alert rather than per-PVC).
 
+**A CronJob that stops running alerts too** (`CronJobNotSucceeding`, 2027-01-01, tm `540cb3a6`): every CronJob
+is covered from its creation, with a limit taken from its schedule. A schedule that isn't hourly-or-more-often,
+daily or weekly raises `CronJobScheduleNotWatched` until it's given a limit. RUNBOOK "CronJobs that stop running".
+
 **Principle: lightweight/periodic CronJobs should use `k8s-toolbox/` (or another pre-built,
 `imagePullPolicy: IfNotPresent` image pulled from the local registry), never `apk add`/`apk
 update && apk upgrade` at runtime.**

@@ -73,3 +73,100 @@ spec:
               (192.168.0.76:/mnt/md0/k8s), now {{ $value | humanizePercentage }}
               full. This fires once for the whole share, not per-PVC — check
               the NAS directly, expanding or pruning any single PVC won't help.
+
+    # A CronJob that stops succeeding (tm 540cb3a6). KubeJobFailed needs a failed
+    # Job to look at, so it says nothing when a CronJob is suspended, or never
+    # scheduled. It also misses a */5 or */10 job that fails every time: each
+    # failed Job is replaced by the next run's before KubeJobFailed's 15 minutes
+    # are up (seen with allsky-meteors, 2026-12).
+    #
+    # No list of jobs: the limit comes from the schedule itself, so a new CronJob
+    # is covered from its creation. RUNBOOK "CronJobs that stop running" has the
+    # limits and how to test a change (alerting-rules_test.yaml).
+    - name: cronjobs
+      interval: 1m
+      rules:
+        # Seconds a CronJob may go without a success: the interval, plus an hour
+        # for the autumn clock change, plus the run itself.
+        - record: cronjob:success_age_limit:seconds
+          expr: |
+            # hourly or more often: 2.5 h
+            max by (namespace, cronjob) (kube_cronjob_info{schedule=~"[^ ]+ [*] [*] [*] [*]"}) * 9000
+            or
+            # daily: 27 h
+            max by (namespace, cronjob) (kube_cronjob_info{schedule=~"[0-9]+ [0-9]+ [*] [*] [*]"}) * 97200
+            or
+            # weekly, on one day: 7.5 days
+            max by (namespace, cronjob) (kube_cronjob_info{schedule=~"[0-9]+ [0-9]+ [*] [*] [0-9A-Za-z]+"}) * 648000
+
+        - alert: CronJobNotSucceeding
+          # `or ..._created`: a CronJob that has never succeeded has no
+          # last_successful_time.
+          #
+          # The `unless` stops a daily or weekly job's failure getting a second task
+          # on top of KubeJobFailed's (isfdb-refresh fails on purpose in weeks with
+          # no new dump). Over 2 h, to span the next run replacing the failed Job.
+          # Not for the frequent jobs: there KubeJobFailed comes and goes with each
+          # new Job, or never fires, and this is the alert that stays put.
+          expr: |
+            (
+              time() - (
+                max by (namespace, cronjob) (kube_cronjob_status_last_successful_time)
+                or
+                max by (namespace, cronjob) (kube_cronjob_created)
+              )
+            ) > cronjob:success_age_limit:seconds
+            unless on (namespace, cronjob) (
+              label_replace(
+                max by (namespace, owner_name) (
+                  max by (namespace, job_name, owner_name) (
+                    max_over_time(kube_job_owner{owner_kind="CronJob"}[2h])
+                  )
+                  and on (namespace, job_name)
+                  max_over_time(ALERTS{alertname="KubeJobFailed", alertstate="firing"}[2h])
+                ),
+                "cronjob", "$1", "owner_name", "(.+)"
+              )
+              and on (namespace, cronjob)
+              cronjob:success_age_limit:seconds > 9000
+            )
+          for: 15m
+          labels:
+            # cluster-health-monitor is what turns alerts into tasks, so its own
+            # stall only reaches Discord.
+            severity: '{{ if eq $labels.cronjob "cluster-health-monitor" }}critical{{ else }}warning{{ end }}'
+          annotations:
+            summary: >-
+              CronJob {{ $labels.namespace }}/{{ $labels.cronjob }} hasn't succeeded for {{ $value | humanizeDuration }}
+            description: >-
+              {{ if eq $labels.cronjob "cluster-health-monitor" }}This is the job that turns alerts into
+              tasks, so NO alert is getting a task until it runs again. {{ end }}Its schedule says it should
+              have by now. Either it's suspended, it isn't being scheduled, or every run fails. Check:
+              kubectl get cronjob,job -n {{ $labels.namespace }}
+
+        # A schedule none of the patterns above match would otherwise be silently
+        # unwatched.
+        - alert: CronJobScheduleNotWatched
+          expr: |
+            max by (namespace, cronjob, schedule) (kube_cronjob_info)
+            unless on (namespace, cronjob) cronjob:success_age_limit:seconds
+          for: 15m
+          labels:
+            severity: warning
+          annotations:
+            summary: CronJob {{ $labels.namespace }}/{{ $labels.cronjob }} has no "stopped running" alert
+            description: >-
+              Its schedule ({{ $labels.schedule }}) matches no pattern in cronjob:success_age_limit:seconds.
+              Add one, with a limit, in prometheus/alerting-rules.yaml.
+
+        # No data must not look like "every CronJob is fine".
+        - alert: CronJobMetricsMissing
+          expr: absent(kube_cronjob_info)
+          for: 15m
+          labels:
+            severity: warning
+          annotations:
+            summary: No CronJob metrics from kube-state-metrics
+            description: >-
+              CronJobNotSucceeding can't fire for any CronJob until they're back. Check the
+              kube-state-metrics pod in monitoring and its Prometheus target.

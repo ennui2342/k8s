@@ -611,6 +611,15 @@ job below its interval where that leaves room. Measure it, don't guess:
 kube_job_status_start_time{job_name=~"<name>-.*"})[20d:30m])`. Also compare each existing limit with that number, since
 run times grow: `syncthing-conflict-monitor` had reached 47 minutes of its 1h limit, now 1h30.
 
+**Every CronJob must be covered by the "stopped running" alert, `CronJobNotSucceeding`.** Confirmed rule 2027-01-01 (tm
+`540cb3a6`). `KubeJobFailed` only sees a failed Job, so a CronJob that is suspended or never scheduled went quiet, and so
+did a `*/5` or `*/10` job failing every time (each failed Job is replaced before that rule's 15 minutes are up). Coverage
+is automatic for hourly-or-more-often, daily and single-day weekly schedules; any other needs a pattern and limit in
+`prometheus/alerting-rules.yaml`, with a test (RUNBOOK "CronJobs that stop running"). Check method: no
+`CronJobScheduleNotWatched` alert firing, and the query `cronjob:success_age_limit:seconds` returns as many rows as
+`kubectl get cronjob -A` (14 of 14 on 2027-01-01). Also check each limit still exceeds the interval plus an hour plus the
+job's `activeDeadlineSeconds`.
+
 **Nothing may assume a 90-day Let's Encrypt certificate.** New rule 2027-01-01 (Phase 2 pass). The default ACME
 profile goes to 64-day certificates on 2027-02-10 and 45-day on 2028-02-16
 (<https://letsencrypt.org/2025/12/02/from-90-to-45>). cert-manager's default renews with a third of the lifetime left,
@@ -643,7 +652,4 @@ above were checked on the rendered Kustomizations, live objects and docs:
 
 ## Starter items — not yet verified repo-wide
 
-- **Every CronJob should have a "never ran" alert, not only a failure one.** Found 2027-01-01: the only Job alerts are
-  `KubeJobFailed` and `KubeJobNotCompleted`, so a CronJob that stops being scheduled or is suspended goes quiet. Ticketed
-  as `540cb3a6`; promote this to a confirmed rule when that lands. Until then, check by hand that each CronJob's
-  `.status.lastSuccessfulTime` is within its interval (all 14 were on 2027-01-01).
+(none at the moment)
