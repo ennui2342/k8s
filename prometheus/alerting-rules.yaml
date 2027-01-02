@@ -133,7 +133,9 @@ spec:
           for: 15m
           labels:
             # cluster-health-monitor is what turns alerts into tasks, so its own
-            # stall only reaches Discord.
+            # stall only reaches Discord from here. The agent dispatcher on the Mac
+            # files the task, with its own copy of the 2.5 h limit (RUNBOOK,
+            # "CronJobs that stop running").
             severity: '{{ if eq $labels.cronjob "cluster-health-monitor" }}critical{{ else }}warning{{ end }}'
           annotations:
             summary: >-

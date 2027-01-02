@@ -1369,8 +1369,14 @@ and its limit to `cronjob:success_age_limit:seconds`, and a case to the tests.
   failed Job before that rule's 15 minutes are up. This alert is what catches it.
 - **Suspending a CronJob on purpose** for longer than its limit raises the alert. Silence it in
   Alertmanager for the time you need.
-- **If `cluster-health-monitor` itself stops**, the alert is `critical` but reaches only Discord, since
-  that job is what files the tasks.
+- **If `cluster-health-monitor` itself stops**, the alert is `critical` but Alertmanager can only get it to
+  Discord, since that job is what files the tasks. The task comes from off the cluster: the agent dispatcher
+  on the Mac checks the CronJob every 30 min (`dispatcher/health_monitor_watch.py` in the agents repo, tm
+  `c8fb05d8`) and files one `HealthMonitorStalled` task for the k8s agent when it has had no success for
+  2.5 h, or is gone. The task closes itself after the next success.
+  - The dispatcher's 2.5 h is a copy of `cronjob:success_age_limit:seconds`: change both together.
+  - Silencing the alert in Alertmanager doesn't silence the dispatcher's check. Renaming, retiring or
+    suspending this CronJob on purpose needs a change to that file: ask the agents agent first.
 
 **Testing a change:** run the unit tests from the repo root. They need only Docker:
 ```sh
